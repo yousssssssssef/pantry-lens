@@ -1,0 +1,308 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#faf9f3" />
+    <title>Pantry Lens · Food search</title>
+    <link rel="stylesheet" href="/static/style.css" />
+    <script defer src="/static/app.js"></script>
+  </head>
+  <body>
+    <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <defs>
+        <symbol id="brand" viewBox="0 0 32 32">
+          <path
+            d="M2 10V6Q2 2 6 2H10M22 2H26Q30 2 30 6V10M30 22V26Q30 30 26 30H22M10 30H6Q2 30 2 26V22"
+          />
+          <path d="M8 22Q5 9 24 8Q24 27 11 24L20 12Z" fill="currentColor" stroke="none" />
+        </symbol>
+        <symbol id="camera" viewBox="0 0 24 24">
+          <path
+            d="M4 6.8H7L9 4H15L17 6.8H20Q22 6.8 22 9V18Q22 20 20 20H4Q2 20 2 18V9Q2 6.8 4 6.8Z"
+          />
+          <circle cx="12" cy="13" r="4" />
+        </symbol>
+        <symbol id="tune" viewBox="0 0 24 24">
+          <path d="M3 7H6M11 7H21M3 17H13M18 17H21" />
+          <circle cx="8.5" cy="7" r="2.5" />
+          <circle cx="15.5" cy="17" r="2.5" />
+        </symbol>
+        <symbol id="arrow" viewBox="0 0 24 24"><path d="M3 12H21M14 5L21 12L14 19" /></symbol>
+        <symbol id="lens" viewBox="0 0 24 24">
+          <circle cx="10" cy="10" r="7" />
+          <path d="M15 15L21 21" />
+        </symbol>
+        <symbol id="lab" viewBox="0 0 24 24"><path d="M3 19V12M9 19V5M15 19V9M21 19V2" /></symbol>
+        <symbol id="box" viewBox="0 0 24 24"><path d="M3 8h18v13H3zM2 3h20v5H2zM9 12h6" /></symbol>
+        <symbol id="up" viewBox="0 0 24 24"><path d="M12 15V3M7 8l5-5 5 5M3 14v6h18v-6" /></symbol>
+        <symbol id="bars" viewBox="0 0 24 24">
+          <path d="M3 8V4h4m10 0h4v4m0 8v4h-4M7 20H3v-4M7 8v8m4-8v8m3-8v8m3-8v8" />
+        </symbol>
+      </defs>
+    </svg>
+    <header>
+      <nav>
+        <a href="/" class="logo"
+          ><svg><use href="#brand" /></svg>Pantry Lens</a
+        >
+        <button id="libraryBtn">
+          <svg><use href="#box" /></svg>My products
+        </button>
+        <button id="labBtn" aria-pressed="false">
+          <svg><use href="#lab" /></svg><span class="wide">Retrieval </span>lab
+        </button>
+      </nav>
+    </header>
+    <main>
+      <section class="hero">
+        <div class="lead">
+          <div class="intro">
+            <div id="count">Local catalog</div>
+            <h1>What’s in <em>your food?</em></h1>
+            <p>Scan a package or search the catalog to check nutrition and compare products.</p>
+          </div>
+          <div class="launch">
+            <button class="primary" id="cameraBtn">
+              <svg><use href="#bars" /></svg>Scan a product
+            </button>
+            <button id="uploadBtn">
+              <svg><use href="#up" /></svg>Upload photo
+            </button>
+          </div>
+          <form id="search">
+            <div class="bar">
+              <svg><use href="#lens" /></svg>
+              <input
+                type="search"
+                id="q"
+                dir="auto"
+                maxlength="300"
+                aria-label="Product, barcode or question"
+                placeholder="Name or barcode"
+                autocomplete="off"
+                enterkeyhint="search"
+              />
+              <button class="submit">
+                Search<svg><use href="#arrow" /></svg>
+              </button>
+            </div>
+            <div class="tools">
+              <button type="button" id="filtersBtn" aria-expanded="false">
+                <svg><use href="#tune" /></svg>Filters<span id="active"></span>
+              </button>
+              <label class="mode"
+                >Ranking
+                <select id="mode" aria-label="Ranking">
+                  <option value="smart">Smart</option>
+                  <option value="hybrid">Hybrid</option>
+                  <option value="bm25">BM25</option>
+                  <option value="semantic">Semantic</option>
+                </select></label
+              >
+            </div>
+            <div id="filters" hidden>
+              <div class="row">
+                <b>Per 100 g or 100 ml</b><button type="button" id="clear">Reset filters</button>
+              </div>
+              <div class="fields">
+                <label
+                  >Max sugar (g)<input
+                    name="max_sugar"
+                    inputmode="decimal"
+                    type="number"
+                    step="any"
+                    min="0"
+                /></label>
+                <label
+                  >Min protein (g)<input
+                    name="min_protein"
+                    inputmode="decimal"
+                    type="number"
+                    step="any"
+                    min="0"
+                /></label>
+                <label
+                  >Max energy (kcal)<input
+                    name="max_kcal"
+                    inputmode="decimal"
+                    type="number"
+                    step="any"
+                    min="0"
+                /></label>
+                <label>Brand<input name="brand" maxlength="100" dir="auto" /></label>
+                <label>Exclude ingredient<input name="exclude" maxlength="100" dir="auto" /></label>
+              </div>
+              <small
+                >Run a search to apply. Missing ingredient or allergen data cannot establish
+                safety.</small
+              >
+            </div>
+          </form>
+        </div>
+        <button type="button" id="poster" aria-label="Open scanner">
+          <img src="/static/pantry.png" alt="" /><span class="finder"
+            ><i></i><i></i><i></i><i></i><b></b
+          ></span>
+        </button>
+      </section>
+      <div id="labInfo" hidden>
+        <b>Retrieval lab</b>
+        <p>
+          Run one text query across four rankers. BM25 scores word matches, semantic search compares
+          meaning and hybrid search combines both. Smart adds a bonus for exact names. Compare ranks
+          and time. Scores use different scales. Barcode or direct lookups bypass ranking.
+        </p>
+      </div>
+      <div id="status" role="status"></div>
+      <div id="scan" hidden></div>
+      <div id="pins" hidden></div>
+      <section id="start">
+        <div id="recent" hidden></div>
+        <div class="row shelf">
+          <h2>Explore the catalog</h2>
+          <button data-add="">+ Add product</button>
+        </div>
+        <div class="examples">
+          <button data-query="Nutella">
+            <span class="art jar"></span>Nutella<svg><use href="#arrow" /></svg>
+          </button>
+          <button data-query="Yogurt">
+            <span class="art yogurt"></span>Yogurt<svg><use href="#arrow" /></svg>
+          </button>
+          <button data-query="Peanut butter">
+            <span class="art peanut"></span>Peanut butter<svg><use href="#arrow" /></svg>
+          </button>
+        </div>
+      </section>
+      <section id="results"></section>
+    </main>
+    <input type="file" id="photo" accept="image/*" hidden />
+    <dialog id="scanner" aria-labelledby="scantitle">
+      <div class="row">
+        <h2 id="scantitle">Scan a product</h2>
+        <button data-close aria-label="Close scanner">✕</button>
+      </div>
+      <div class="switch">
+        <button id="barcodeMode" aria-pressed="true">Barcode</button
+        ><button id="labelMode" aria-pressed="false">Nutrition label</button>
+      </div>
+      <div class="view">
+        <video autoplay muted playsinline id="feed"></video>
+        <div id="standby">
+          <svg><use href="#camera" /></svg><b>Camera preview</b
+          ><small>Frames stay on this computer.</small>
+        </div>
+        <span class="finder"><i></i><i></i><i></i><i></i><b></b></span>
+      </div>
+      <p id="hint" role="status"></p>
+      <div class="camBtns">
+        <button class="primary" id="activate">Start camera</button>
+        <button id="capture" hidden>Capture</button><button id="flip" hidden>Flip</button>
+        <button id="choose">
+          <svg><use href="#up" /></svg>Upload
+        </button>
+      </div>
+      <div class="manual">
+        <input
+          id="digits"
+          aria-label="Printed barcode"
+          placeholder="Enter barcode manually"
+          inputmode="numeric"
+          maxlength="18"
+        /><button id="checkCode">Look up</button>
+      </div>
+      <small id="samples"
+        >Try a sample <button data-sample="barcode">Barcode</button
+        ><button data-sample="label">Nutrition panel</button></small
+      >
+    </dialog>
+    <dialog id="library" aria-labelledby="libtitle">
+      <div class="row">
+        <h2 id="libtitle">My products</h2>
+        <button data-close aria-label="Close library">✕</button>
+      </div>
+      <p>Reviewed labels saved on this computer.</p>
+      <div class="actions">
+        <button class="primary" data-add="">+ Add product</button
+        ><button id="export">Export JSON</button>
+      </div>
+      <div id="mine"></div>
+    </dialog>
+    <dialog id="editor" aria-labelledby="edtitle">
+      <div class="row">
+        <h2 id="edtitle">Add a product</h2>
+        <button data-close aria-label="Close editor">✕</button>
+      </div>
+      <p>Use one package. Check its barcode and nutrition column before saving.</p>
+      <form id="entry">
+        <div class="pair">
+          <label
+            >Barcode<input
+              name="barcode"
+              inputmode="numeric"
+              required
+              maxlength="18"
+              autocomplete="off"
+          /></label>
+          <label>Product name<input name="name" required maxlength="120" dir="auto" /></label>
+          <label>Brand<input name="brand" maxlength="70" dir="auto" /></label>
+          <label
+            >Category<input
+              list="categories"
+              placeholder="e.g. spreads"
+              name="category"
+              maxlength="60"
+              dir="auto"
+          /></label>
+        </div>
+        <datalist id="categories"></datalist>
+        <div class="row portion">
+          <b>Nutrition</b
+          ><button type="button" id="attach">
+            <svg><use href="#camera" /></svg>Read label
+          </button>
+        </div>
+        <div id="preview"></div>
+        <div id="evidence" hidden></div>
+        <label
+          >Label column<select name="basis" required>
+            <option value="">Choose the printed basis</option>
+            <option value="100g">Per 100 g</option>
+            <option value="100ml">Per 100 ml</option>
+          </select></label
+        >
+        <div class="pair" id="nutrients"></div>
+        <small>Enter at least one value. Leave missing fields blank. Use total sugars.</small>
+        <details id="more">
+          <summary>Ingredients, allergens and alternative names</summary>
+          <label
+            >Ingredients<textarea
+              rows="3"
+              name="ingredients"
+              maxlength="5000"
+              dir="auto"
+            ></textarea>
+          </label>
+          <label>Allergens (comma separated)<input name="allergens" dir="auto" /></label>
+          <label>Other names (comma separated)<input name="aliases" dir="auto" /></label>
+        </details>
+        <label class="confirm"
+          ><input type="checkbox" required name="reviewed" />I checked the barcode, units and values
+          against this package.</label
+        >
+        <div id="entryError" role="alert"></div>
+        <div class="row">
+          <button type="button" id="remove" hidden>Delete product</button
+          ><button class="primary" type="submit" id="save">Save product</button>
+        </div>
+      </form>
+    </dialog>
+    <div id="toast" role="status" hidden></div>
+    <script defer src="/static/scanner.js"></script>
+    <footer>
+      <span>Check the package for current nutrition and allergen information.</span
+      ><span id="credit">Local food index</span>
+    </footer>
+  </body>
+</html>

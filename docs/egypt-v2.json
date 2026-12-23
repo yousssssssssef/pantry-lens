@@ -1,0 +1,45 @@
+{
+  "n": 5,
+  "decode_rate": 1.0,
+  "catalog_coverage": 0.8,
+  "coverage_after_correct_decode": 0.8,
+  "end_to_end": 0.8,
+  "wrong_reads": 0,
+  "trials": [
+    {
+      "printed": "6223001360766",
+      "scanned": "6223001360766",
+      "correct_decode": true,
+      "in_catalog": true,
+      "identified": true
+    },
+    {
+      "printed": "6222035204398",
+      "scanned": "6222035204398",
+      "correct_decode": true,
+      "in_catalog": true,
+      "identified": true
+    },
+    {
+      "printed": "6221033001275",
+      "scanned": "6221033001275",
+      "correct_decode": true,
+      "in_catalog": true,
+      "identified": true
+    },
+    {
+      "printed": "6224008857518",
+      "scanned": "6224008857518",
+      "correct_decode": true,
+      "in_catalog": true,
+      "identified": true
+    },
+    {
+      "printed": "6222014352416",
+      "scanned": "6222014352416",
+      "correct_decode": true,
+      "in_catalog": false,
+      "identified": false
+    }
+  ]
+}

@@ -1,0 +1,33 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Pantry Lens · Product lifecycle</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#faf9f3;color:#123c31;font-family:Arial,sans-serif}
+main{width:1440px;padding:59px 72px}header,footer{display:flex;justify-content:space-between;align-items:center;color:#41665a;font-size:17px;letter-spacing:2px;text-transform:uppercase;font-weight:bold}
+h1{font:normal 66px/1.07 Georgia;margin:25px 0 46px;letter-spacing:-2px}
+section{display:grid;grid-template-columns:1fr 60px 1fr 60px 1fr;align-items:center}
+article{padding:28px;border:1.5px solid #b6cabb;border-radius:18px;height:232px;background:#fff}
+b{font-size:17px;text-transform:uppercase;letter-spacing:1.5px;color:#47755d}
+h2{font:normal 34px Georgia;margin:16px 0 10px;letter-spacing:-.8px}
+p{margin:0;font-size:21px;line-height:1.42;color:#39544b}
+i{text-align:center;font:normal 40px Arial;color:#4d7f62}
+.path{display:grid;grid-template-columns:1fr 60px 1fr 60px 1fr;height:103px;align-items:center;text-align:center}
+aside{font-size:19px;line-height:1.45;color:#6f4c16}
+.path span{display:block;color:#47755d;font-size:18px;margin-bottom:6px}
+.dark{background:#104f3d;color:white;border-color:#104f3d}.dark p,.dark b{color:#e4f0de}
+.green{background:#e8f1de}
+footer{border-top:1px solid #c6d3c7;padding-top:24px;margin-top:44px;font-size:15px}
+</style><main>
+<header>Pantry Lens &nbsp; / &nbsp; Information retrieval <span>Figure 01 &nbsp; · &nbsp; Version 2</span></header>
+<h1>How a new package enters search</h1>
+<section>
+<article><b>01 &nbsp; Capture</b><h2>Read the barcode</h2><p>Two matching live frames, one photo or typed digits supply the identifier.</p></article><i>→</i>
+<article><b>02 &nbsp; Identify</b><h2>Check the catalog</h2><p>Validate the check digit and look up the normalized GTIN in the exact index.</p></article><i>→</i>
+<article class="green"><b>03 &nbsp; Missing product</b><h2>Review the label</h2><p>Read the nutrition panel. Check the product, units and values against the package.</p></article>
+</section>
+<div class="path"><aside>Invalid code<br>Reframe or check the digits.</aside><span></span><aside>Existing code<br>Open the product directly.</aside><span></span><i><span>Reviewer confirms</span>↓</i></div>
+<section>
+<article class="dark"><b>06 &nbsp; Retrieve</b><h2>Find the product</h2><p>Scan for an exact match or search by name, brand or alias. Select a result for follow-ups.</p></article><i>←</i>
+<article><b>05 &nbsp; Index</b><h2>Build search indexes</h2><p>Update the code map, FTS5 terms and MiniLM vectors. Commit, then publish.</p></article><i>←</i>
+<article><b>04 &nbsp; Stage</b><h2>Validate and write</h2><p>Check units, ranges and duplicates. Stage the record in a local SQLite transaction.</p></article>
+</section>
+<footer>Index build fails &nbsp; → &nbsp; Roll back the write and retain the previous index <span>Reference collection &nbsp; / &nbsp; Read-only</span></footer>
+</main></html>

@@ -1,0 +1,106 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Pantry Lens | Information retrieval study</title>
+<style>
+@page{size:A4;margin:0}
+*{box-sizing:border-box}body{margin:0;background:#e4e6df;color:#192f2a;font:11pt/1.47 "Helvetica Neue",Arial,sans-serif;-webkit-print-color-adjust:exact}section{width:210mm;height:297mm;position:relative;margin:auto;background:#fffefa;padding:17mm 18mm 18mm;break-after:page}section:last-child{break-after:auto}header,footer{display:flex;justify-content:space-between;color:#38644f;font-size:9pt;letter-spacing:1.5px;text-transform:uppercase;font-weight:bold}header{border-bottom:1px solid #a7b7aa;padding-bottom:10px}footer{position:absolute;bottom:12mm;left:18mm;right:18mm;border-top:1px solid #a7b7aa;padding-top:9px}h1,h2,h3{font-family:Georgia,serif;font-weight:400;line-height:1.1;letter-spacing:-.03em}h1{font-size:47pt;margin:26pt 0 6pt}h2{font-size:28pt;margin:21pt 0 15pt}h3{font-size:17pt;margin:17pt 0 7pt}p{margin:6pt 0 10pt}a{color:#225c48;text-decoration:underline;text-underline-offset:2px}small,.note{font-size:9.5pt;color:#495e55}table{border-collapse:collapse;width:100%;font-size:10pt;margin:9pt 0}td,th{padding:6pt 5pt;border-bottom:1px solid #cfd8ce;vertical-align:top;text-align:left}th{color:#325b46;background:#e5eddf}td:first-child{font-weight:600}aside{background:#e9efdc;border-left:3pt solid #457950;padding:11pt 13pt;margin:13pt 0}strong{color:#275d41}.lead{font:16pt/1.35 Georgia;color:#3e6948}.flow{display:flex;gap:8pt;align-items:center;padding:12pt 0;font-weight:bold;font-size:10pt}.flow b{flex:1;background:#e1ece6;padding:10pt;text-align:center}figure{margin:12pt 0}figcaption{font-size:9pt;margin:8pt 0;color:#445951}.bar{display:grid;grid-template-columns:92pt 1fr 45pt;gap:12pt;align-items:center;margin:6pt 0;font-size:10pt}.bar i{display:block;height:12pt;background:#608775}.bar div{background:#e4e8df}.bar:last-of-type i{background:#21533d}code{font-size:9.5pt}ol{padding-left:16pt}li{margin:6pt 0}
+@media screen{section{margin:18px auto;box-shadow:0 4px 20px #1222}}
+</style>
+<section><header>Pantry Lens <span>Information retrieval study &nbsp; / &nbsp; 01</span></header>
+<img src="../static/groceries.svg" style="width:175pt;float:right;margin:28pt 0 6pt 10pt" alt="Groceries">
+<h1>Pantry Lens</h1>
+<p class="lead">Multimodal conversational retrieval and decision support for packaged foods</p>
+<div style="clear:both"></div>
+<h3>Which search method should a grocery assistant use?</h3>
+<p>A barcode can resolve one package directly. A shopper asking for something to spread on toast may have no product name. A follow-up about a 15 g portion assumes the previous product is still in focus. These three information needs require different kinds of evidence.</p>
+<aside><b>Principal finding.</b> Hybrid retrieval returned a relevant first result for 32 of 35 mixed queries. In a separate full-catalog test using exact brand and product wording, BM25 identified 387 of 408 target products at rank one, six more than hybrid. The choice depends on what the shopper knows.</aside>
+<h3>System boundary</h3>
+<p>The standalone prototype receives text, a typed identifier or a photograph. It retrieves community records, exposes the evidence, computes portions and compares similar items by one selected nutrient. A locally hosted browser interface supplies the current product IDs with each follow-up.</p>
+<figure><div class="flow"><b>Input<br>Photo or text</b>→<b>Route<br>Code or words</b>→<b>Retrieve<br>Filter and rank</b>→<b>Respond<br>Facts and source</b></div>
+<figcaption>Figure 1. A separate OCR path displays unverified text and values. It never overwrites a product record.</figcaption></figure>
+<h3>What this project contributes</h3>
+<p>The contribution is an inspectable comparison of retrieval strategies under a shared schema, including an ablation that removes query rewriting. Existing encoders, search libraries and food data do the underlying recognition and indexing work. No new model was trained. Remi hardware, voice recognition and a native phone client remain outside this prototype.</p>
+<footer>Standalone research prototype<span>December 2026</span></footer></section>
+
+<section><header>Collection and evidence <span>02 / 06</span></header>
+<h2>What does one result represent?</h2>
+<p class="lead">One document represents a packaged product identified by its printed code. A brand can have several documents with different formulas.</p>
+<h3>Constructing the collection</h3>
+<p>The application uses <a href="https://world.openfoodfacts.org/data">Open Food Facts contributors’ data</a> under ODbL 1.0. Its package identifiers and label fields fit the task. A generic food composition table could describe an average spread, but would lose product identity. A live-only service would make repeat experiments vulnerable to edits and outages.</p>
+<table><tr><th>Stage</th><th>Count</th><th>Interpretation</th></tr>
+<tr><td>Downloaded</td><td>801</td><td>Egypt search pages, UK categories and one reference jar</td></tr>
+<tr><td>Passed checks</td><td>496</td><td>Identifier, usable units, energy and consistency checks</td></tr>
+<tr><td>Distinct codes</td><td>479</td><td>First acceptable row per code, including 139 tagged for Egypt</td></tr>
+<tr><td>Available fields</td><td>440 / 380</td><td>Total sugars / ingredient lists respectively</td></tr>
+<tr><td>Inferred unit</td><td>135</td><td>Package unit used as a proxy, visibly flagged in the app</td></tr></table>
+<p class="note">Table 1. Purposive sampling overrepresents spreads and dairy. Several requests failed with HTTP 503. A market tag alone cannot establish current local availability.</p>
+<h3>Worked example from a single record</h3>
+<p>The <a href="https://world.openfoodfacts.org/product/3017620422003">jar with code 3017620422003</a> lists 539 kcal and 56.3 g total sugars per 100 g in the stored record. Scaling to 15 g yields 539 × 0.15 = 80.85 kcal and 56.3 × 0.15 = 8.445 g, displayed as 8.45 g. The interface retains the original 100 g card underneath the computed answer.</p>
+<aside><b>Evidence rule.</b> A correct code match establishes the identity of the stored row. The current physical label remains the reference for its composition. Unknown fields stay unknown. Added sugars cannot be derived from total sugars alone.</aside>
+<p>If the local code is missing, the user can explicitly send just that code to Open Food Facts. A validated result enters a temporary lookup cache. The ranked collection and experimental scores remain fixed.</p>
+<footer>Pantry Lens<span>Data provenance</span></footer></section>
+
+<section><header>Methods and alternatives <span>03 / 06</span></header>
+<h2>How the rankers work</h2>
+<h3>1 &nbsp; Exact retrieval and Boolean filtering</h3>
+<p>After a modulo-10 check, a dictionary resolves a zero-padded trade identifier. Similar digits have no relevance signal. Numeric limits and brand constraints are joined by AND. Ingredient exclusion uses literal substrings and rejects missing lists. It cannot detect every synonym, trace or cross-contact risk.</p>
+<h3>2 &nbsp; Lexical retrieval with BM25</h3>
+<p><a href="https://www.sqlite.org/fts5.html#the_bm25_function">SQLite FTS5</a> maintains an inverted index from terms to documents. BM25 accounts for term rarity, diminishing returns from repeated terms and document length. OR matching permits partial overlap. The name, brand, category and alias columns receive weights 5, 3, 2 and 1. These are design choices. FTS5 returns smaller values first, so the displayed score reverses the sign.</p>
+<h3>3 &nbsp; Dense retrieval with a bi-encoder</h3>
+<p>The <a href="https://aclanthology.org/D19-1410/">Sentence-BERT approach</a> encodes queries and documents independently. <a href="https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2">all-MiniLM-L6-v2</a> runs through ONNX Runtime on the CPU. We truncate at 96 tokens, sum non-padding token vectors and L2-normalize. This yields the same direction as normalized mean pooling. The dot product of two unit vectors gives cosine similarity.</p>
+<p>Each record needs 384 floats. NumPy can score every document exactly at this scale. An approximate nearest-neighbor index would add a recall trade-off. A cross-encoder would need an inference pass over query–document pairs.</p>
+<h3>4 &nbsp; Reciprocal rank fusion and query rewriting</h3>
+<p>The hybrid path substitutes selected English and Arabic aliases, then uses RapidFuzz normalized Indel similarity for out-of-vocabulary words of at least five characters, accepting scores ≥84/100. Both engines receive the rewritten query. We fuse ranks using <a href="https://doi.org/10.1145/1571941.1572114">Cormack, Clarke and Buettcher’s RRF</a>.</p>
+<aside><b>Score(d) = Σ 1 / (60 + rank(d))</b> over lists containing d. At ranks 2 and 5, the contribution is 1/62 + 1/65 ≈ 0.03151. Each list contributes at most 50 eligible items. Dense similarity below 0.32 contributes nothing. RRF avoids treating lexical and cosine scores as comparable probabilities.</aside>
+<p class="note">Pure semantic mode always offers the nearest eligible neighbors. A neighbor can be irrelevant. Thresholds, field weights and the dictionary require independent validation.</p>
+<footer>Pantry Lens<span>Retrieval design</span></footer></section>
+<section><header>Experiment A <span>04 / 06</span></header>
+<h2>Mixed queries on a fixed collection</h2>
+<p>The 60-product test collection contains similar variants and distractors. The 35 project-authored queries comprise ten literal names, ten noisy strings, ten descriptions and five Arabic terms. The project’s judgments assign grade 2 to a direct match, 1 to a partial match and 0 to other items. Both positive grades count as relevant for binary metrics.</p>
+<figure>
+<div class="bar">BM25<div><i style="width:69.91%"></i></div>0.6991</div>
+<div class="bar">Semantic<div><i style="width:81.71%"></i></div>0.8171</div>
+<div class="bar">Fusion only<div><i style="width:79.81%"></i></div>0.7981</div>
+<div class="bar">Full hybrid<div><i style="width:91.36%"></i></div>0.9136</div>
+<figcaption>Figure 2. Mean nDCG@5 on a 0–1 scale. Fusion only removes the dictionary and spelling correction together.</figcaption></figure>
+<table><tr><th>Method</th><th>P@5</th><th>R@5</th><th>F1@5</th><th>MRR@5</th><th>Top 1</th><th>p95 ms</th></tr>
+<tr><td>BM25</td><td>.2571</td><td>.6803</td><td>.3469</td><td>.7238</td><td>24/35</td><td>0.043</td></tr>
+<tr><td>Semantic</td><td>.3371</td><td>.8071</td><td>.4268</td><td>.8714</td><td>29/35</td><td>2.403</td></tr>
+<tr><td>Fusion only</td><td>.3143</td><td>.7700</td><td>.4059</td><td>.8381</td><td>28/35</td><td>2.441</td></tr>
+<tr><td>Full hybrid</td><td>.4114</td><td>.8928</td><td>.5012</td><td>.9524</td><td>32/35</td><td>2.502</td></tr></table>
+<p class="note">Table 2. Macro averages. After warm-up each query ran three times. Every ordered top-five ID list repeated exactly. Timings cover the local ranking call only, excluding indexing, network transport, OCR and display.</p>
+<h3>Reading the metrics</h3>
+<p>Precision divides relevant hits by five even if fewer results are returned. Recall divides hits by all relevant records. F1 is their harmonic mean per query. One relevant document caps precision at 0.20 for that query. MRR averages the reciprocal rank of the first relevant hit, assigning zero on a miss. Top 1 asks if the first hit is relevant.</p>
+<p>For nDCG, sum (2<sup>grade</sup> − 1) / log₂(rank + 1) over the first five results and divide by the ideal ordering’s sum. This rewards early direct matches more than partial ones. See <a href="https://nlp.stanford.edu/IR-book/html/htmledition/evaluation-of-ranked-retrieval-results-1.html">Manning, Raghavan and Schütze, chapter 8</a>.</p>
+<aside><b>Interpreting the ablation.</b> Fusion alone trailed semantic search. Rewriting raised Arabic nDCG from .1113 to .8654, but all five terms were covered by the hand-written dictionary. This measures supported vocabulary, with no evidence of open-ended Arabic understanding.</aside>
+<footer>Pantry Lens<span>Graded relevance</span></footer></section>
+
+<section><header>Experiment B and error analysis <span>05 / 06</span></header>
+<h2>When the shopper knows the name</h2>
+<p>We formed a second test from the entire 479-product snapshot. Concatenating normalized brand and name yielded 408 unambiguous labels after removing all duplicated keys. Each query targeted the corresponding ID. This is a transcription test with strong lexical overlap. It does not estimate natural shopper behavior.</p>
+<table><tr><th>Method</th><th>First / 408</th><th>Top 1</th><th>In first five</th><th>MRR@5</th></tr>
+<tr><td>BM25</td><td>387</td><td>94.9%</td><td>408</td><td>.9716</td></tr>
+<tr><td>Semantic</td><td>373</td><td>91.4%</td><td>407</td><td>.9480</td></tr>
+<tr><td>Full hybrid</td><td>381</td><td>93.4%</td><td>408</td><td>.9636</td></tr></table>
+<p class="note">Table 3. All systems used the same 479 candidates. The benchmark calls the ranker directly so dialogue keywords cannot change the task.</p>
+<h3>Why look at individual failures?</h3>
+<p>In Experiment A, “nutela” produced no BM25 result. The full hybrid found Nutella first. For “yellow condiment for hot dogs”, semantic search retrieved mustard, while hybrid returned mayonnaise. All systems retrieved toast first for “hazelnut cocoa topping for toast”. The food receiving the topping became a distractor.</p>
+<p>On the ten conceptual queries, semantic search achieved .8620 nDCG@5 and full hybrid .7949. A useful next experiment would separate spelling correction from translation and test an intent router on fresh queries.</p>
+<h3>Image and answer checks</h3>
+<p>The generated barcode survived four rotated format variants. The clean synthetic nutrition panel returned all four values. Three real Open Food Facts panels provided 12 target values. The English OCR parser alone recovered none. Adding Apple Vision and column checks recovered eight correct values and missed four zeros. A front-of-pack image yielded no numeric fields.</p>
+<aside><b>Scope of verification.</b> The same photos guided parser changes. Two drink panels shared values. We checked all 479 barcode mappings and every available numeric field at a 15-unit portion against decimal arithmetic. These checks establish internal consistency. They cannot measure local shelf coverage or certify the underlying product data.</aside>
+<footer>Pantry Lens<span>Known-item retrieval</span></footer></section>
+
+<section><header>Presentation and next study <span>06 / 06</span></header>
+<h2>What to demonstrate and defend</h2>
+<ol><li><b>Show identity.</b> Choose Scan label → Barcode. Show the source and explain why comparing digits by similarity would be a mistake.</li>
+<li><b>Show context.</b> Ask for 15 g, then choose Less sugar. Identify the current barcode and show the category and measurement basis. Select two items to compare.</li>
+<li><b>Show ranking.</b> Open Retrieval lab. Try “nutela” and a descriptive query. The lab searches all 479 products, so ranks can differ from Experiment A. Show the ablation and the full-catalog experiment together.</li>
+<li><b>Show uncertainty.</b> Open the nutrition panel sample. Explain which values were read from pixels and why they cannot modify a record automatically.</li></ol>
+<h3>Questions an examiner may ask</h3>
+<p><b>Where is the AI?</b> A pretrained transformer supplies dense representations. OCR engines recognize characters. A deterministic dialogue manager resolves selected follow-ups and computes the values. There is no generative language model, so the current architecture is retrieval with grounded templates.</p>
+<p><b>Why keep the dialogue constrained?</b> A named product, unit, source and arithmetic expression can be audited directly. This sacrifices broad conversation. Unsupported phrasing can be routed to search, and some ranking errors still produce plausible-looking candidates.</p>
+<p><b>Does “less sugar” mean healthier?</b> It means a strictly smaller recorded total sugar value within one category and basis. A recommendation can differ on fat, calories, ingredients and allergens. A missing ingredient or tag cannot establish suitability.</p>
+<h3>Before integration with Remi</h3>
+<p>Freeze a new snapshot. Collect an independent basket from Egyptian shops, including absent codes, and record the printed identifier before scanning. Measure decoding success, coverage conditional on correct decoding, and end-to-end identification separately. Use two independent relevance assessors on fresh queries and reconcile disagreements. Test label fields against transcriptions by language, lighting and package curvature.</p>
+<p>Test an authenticated, encrypted connection on a real iPhone before enabling remote access. Keep the catalog isolated and exchange stable IDs, source, basis and evidence status. Review data licensing before combining databases.</p>
+<p class="note">Reproduction materials accompany this report in data/topics.json, data/judgments.json, docs/results.json, docs/data.md and docs/vision.md. The course concept PDF supplied the design questions. All performance figures here come from prototype experiments.</p>
+<footer>Pantry Lens<span>Discussion and limitations</span></footer></section></html>
