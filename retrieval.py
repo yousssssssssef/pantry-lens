@@ -6,12 +6,14 @@ from threading import Lock
 import json
 import re
 import sqlite3
-import unicodedata
 from pathlib import Path
 
 import numpy as np
 import onnxruntime as ort
 from rapidfuzz import fuzz, process
+from nutrients import NUTRIENTS, mentions
+from store import Store
+from textnorm import normalize
 from tokenizers import Padding, Tokenizer, Truncation
 
 ROOT = Path(__file__).resolve().parent
@@ -29,6 +31,55 @@ EXPANSIONS = {
     "شيبسي": "chips",
     "قهوه": "coffee",
     "زبدة الفول السوداني": "peanut butter",
+    "زبدة فول سوداني": "peanut butter",
+    "زيت زيتون": "olive oil",
+    "زيت": "oil",
+    "زبدة": "butter",
+    "خبز": "bread",
+    "عيش": "bread",
+    "أرز": "rice",
+    "رز": "rice",
+    "مكرونة": "pasta",
+    "معكرونة": "pasta",
+    "تونة": "tuna",
+    "سمك": "fish",
+    "دجاج": "chicken",
+    "فراخ": "chicken",
+    "لحم": "beef",
+    "بيض": "egg",
+    "عسل": "honey",
+    "مربى": "jam",
+    "شاي": "tea",
+    "ماء": "water",
+    "مياه": "water",
+    "سكر": "sugar",
+    "ملح": "salt",
+    "حمص": "hummus",
+    "فول": "fava beans",
+    "عدس": "lentils",
+    "طحينة": "tahini",
+    "حلاوة": "halva",
+    "تمر": "dates",
+    "بلح": "dates",
+    "تفاح": "apple",
+    "موز": "banana",
+    "برتقال": "orange",
+    "مانجو": "mango",
+    "طماطم": "tomato",
+    "بطاطس": "potato",
+    "كاتشب": "ketchup",
+    "مايونيز": "mayonnaise",
+    "مستردة": "mustard",
+    "كولا": "cola",
+    "كوكاكولا": "coca cola",
+    "بيبسي": "pepsi",
+    "حبوب الإفطار": "breakfast cereal",
+    "كورن فليكس": "corn flakes",
+    "آيس كريم": "ice cream",
+    "شوكولاتة": "chocolate",
+    "شكولاتة": "chocolate",
+    "قشطة": "cream",
+    "بروتين": "protein",
     "soda": "soft drink",
     "porridge": "oats",
     "yoghurt": "yogurt",
@@ -37,24 +88,31 @@ EXPANSIONS = {
 }
 
 
-def normalize(text):
-    text = unicodedata.normalize("NFKD", text.casefold()).translate(
-        str.maketrans("ةى", "هي")
-    )
-    return " ".join(
-        re.findall(r"[^\W_]+", "".join(c for c in text if not unicodedata.combining(c)))
-    )
+_ARABIC = {normalize(k): v for k, v in EXPANSIONS.items()}
+_PHRASES = re.compile(
+    r"\b(?:ال)?(" + "|".join(sorted(map(re.escape, _ARABIC), key=len, reverse=True)) + r")\b"
+)
 
 
 def expand(q):
-    for phrase, english in EXPANSIONS.items():
-        q = re.sub(r"\b" + normalize(phrase) + r"\b", english, q)
-    return q
+    """Map known food words to English, longest phrase first, in a single pass."""
+    return _PHRASES.sub(lambda m: _ARABIC[m[1]], q)
+
+
+def complete(row):
+    """Give snapshot and older local records the fields introduced in version 3."""
+    blank = dict(quantity="", serving="", nutriscore="", nova=None, modified=0, generic=False)
+    lists = {k: [] for k in ("traces", "additives", "labels", "countries", "flags")}
+    return {**dict.fromkeys(NUTRIENTS), **blank, **lists, "photos": {}, **row}
 
 
 class Index:
-    def __init__(self, subset=None):
-        self.rows = json.loads((ROOT / "data/products.json").read_bytes())
+    store = None
+
+    def __init__(self, subset=None, store=None):
+        self.rows = [
+            complete(r) for r in json.loads((ROOT / "data/products.json").read_bytes())
+        ]
         if subset is not None:
             lookup = {r["id"]: r for r in self.rows}
             self.rows = [lookup[i] for i in subset]
@@ -78,12 +136,62 @@ class Index:
             + b"pool96-v1"
         ).hexdigest()
         path = ROOT / "data" / f"{digest}.npy"
-        if not path.exists():
+        if not corpus:
+            self.vectors = np.empty((0, 384), dtype=np.float32)
+        elif not path.exists():
             vectors = np.vstack(
                 [self.encode(corpus[i : i + 32]) for i in range(0, len(corpus), 32)]
             )
             np.save(path, vectors)
-        self.vectors = np.load(path, allow_pickle=False)
+        if corpus:
+            self.vectors = np.load(path, allow_pickle=False)
+        if store:
+            self.store = Store(store, self.encode, normalize)
+
+    def find(self, identifier):
+        """A reviewed or live record wins over the public catalog."""
+        return self.by_id.get(identifier) or (
+            self.store.find(identifier) if self.store else None
+        )
+
+    def lookup(self, code):
+        return self.codes.get(code.zfill(14)) or (
+            self.store.lookup(code) if self.store else None
+        )
+
+    @property
+    def count(self):
+        if not self.store:
+            return len(self.rows)
+        return self.store.count + sum(
+            self.store.lookup(r["barcode"]) is None for r in self.rows
+        )
+
+    def search(self, q, mode="smart", filters=None, k=10):
+        """Merge reviewed local products with the public catalog."""
+        filters = filters or {}
+        if not self.store:
+            return self.rank(q, mode, filters, k)
+        query = normalize(q)
+        if not query and (q.strip() or not any(v not in (None, "") for v in filters.values())):
+            return []
+        mine = self.rank(q, mode, filters, k) if self.rows else []
+        exact = self.labels.get(query, set())
+        words = set(query.split())
+        mine = [
+            r
+            for r in mine
+            if any(self.rows[i]["id"] == r["id"] for i in exact)
+            or words & set(normalize(f"{r['name']} {r['brand']} {' '.join(r['aliases'])}").split())
+        ]
+        ranked = self.store.rank(query, mode, filters, k, expand)
+        public = [
+            dict(row, score=score)
+            for (score, _), row in zip(ranked, self.store.records([i for _, i in ranked]))
+        ]
+        kept = {r["barcode"].zfill(14) for r in self.rows}
+        public = [r for r in public if not r["barcode"] or r["barcode"].zfill(14) not in kept]
+        return (mine + public)[:k]
 
     def _build(self):
         self.by_id = {r["id"]: r for r in self.rows}
@@ -118,6 +226,7 @@ class Index:
 
     def extend(self, local, previous=None):
         view = copy(self)
+        local = [complete(r) for r in local]
         view.rows = self.rows + local
         docs = view._build()
         cache = (
@@ -184,7 +293,7 @@ class Index:
                     return False
                 haystack = normalize(r["ingredients"] + " " + " ".join(r["allergens"]))
                 if any(
-                    normalize(term) in haystack
+                    normalize(term) in haystack or mentions(term, r["ingredients"])
                     for term in f["exclude"].split(",")
                     if term.strip()
                 ):

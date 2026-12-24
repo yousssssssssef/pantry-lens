@@ -21,7 +21,6 @@ path = "/api/products"
 def api(tmp_path, monkeypatch):
     library = Library(tmp_path / "test.db", app.library.base)
     monkeypatch.setattr(app, "library", library)
-    monkeypatch.setattr(app, "index", library.active)
     return TestClient(app.app)
 
 
@@ -97,12 +96,12 @@ def test_index_failure_rolls_back(api, monkeypatch):
     def fail(*args):
         raise RuntimeError("injected")
 
-    before = app.index
+    before = app.library.active
     with monkeypatch.context() as m:
         m.setattr(app.library.base, "extend", fail)
         with pytest.raises(RuntimeError, match="injected"):
             api.post(path, json=sample)
-    assert app.index is before
+    assert app.library.active is before
     assert (
         code.zfill(14) not in Library(app.library.path, app.library.base).active.codes
     )

@@ -1,4 +1,16 @@
-# What can a scan establish?
+# Reading photos
+
+## Version 3
+
+1. **Barcode.** ZXing-C++ reads the photo, then a contrast-stretched copy, then Apple Vision and enlarged copies. If the bars are narrower than 1.6 pixels, two decoders must agree.
+2. **Text.** A resident Apple Vision process returns words with positions. Tesseract is the fallback on other systems (`PANTRY_TESSERACT_LANG` sets its languages).
+3. **Values.** The parser reads the words as a table, as a sentence and as separate blocks. It keeps the combination that fits the energy and subset rules. A value it cannot support stays empty.
+
+On 186 unseen photos: precision 0.80, recall 0.60, F1 0.69 against the public records, which contain errors themselves. See [the evaluation](thesis.html#c9) and [raw results](results-labels.json).
+
+The text below documents version 2 and its small experiment. Its implementation details no longer apply.
+
+# Version 2: what can a scan establish?
 
 A barcode gives an identifier for exact retrieval. A photograph of a label supplies candidate text for information extraction. A correctly decoded identifier may be absent from the index, and a correctly read number may belong to the serving column. Evaluate these errors separately.
 

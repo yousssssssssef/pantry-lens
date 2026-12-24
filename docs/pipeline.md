@@ -1,3 +1,5 @@
+> This page documents version 2. Version 3 replaced the scan flow, the label reader and the search over the full catalog. See the [thesis](thesis.html) for the current design and results.
+
 # Pantry Lens 2 · From package to searchable record
 
 **Research question.** Can a user extend a local product collection from a package, retrieve the correct record immediately and preserve a reproducible benchmark?
@@ -82,4 +84,4 @@ Run `python evaluate.py` in the project directory. The [machine-readable results
 
 Use a single Uvicorn worker on loopback. `PANTRY_DB` selects another SQLite path for testing. **My products → Export JSON** provides readable data for inspection. The app has no JSON import. For recovery, stop the server, copy the database to a private backup, and retain the matching reference snapshot. To restore, point PANTRY_DB to a working copy of the backup, start the same application version and verify the count and a known code. Never place private rows in a shared course archive.
 
-The database has no account isolation or multi-device synchronization. A phone deployment requires a reachable authenticated HTTPS service, a restricted host list and a retention policy. Before scaling, measure write latency as the collection grows, design coordinated index updates and validate nutrition extraction on independent field data.
+Each person connected through [phone access](phone-access.md) has a separate database. Public hosting still requires rate limits, backups and a retention policy. Before scaling, measure write latency as the collection grows, design coordinated index updates and validate nutrition extraction on independent field data.

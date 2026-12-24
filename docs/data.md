@@ -1,6 +1,23 @@
-# Collection design and reproducibility
+# Data and licenses
 
-**Database attribution.** Contains information from [Open Food Facts and its contributors](https://world.openfoodfacts.org/data). This project's deposited source extract and derived product database are available under the [Open Database License 1.0](https://opendatacommons.org/licenses/odbl/1-0/). Keep attribution and share-alike obligations with redistributed databases. See [reuse conditions](https://support.openfoodfacts.org/help/en-gb/12-api-data-reuse/94-are-there-conditions-to-use-the-api) and [terms](https://world.openfoodfacts.org/terms-of-use). The snapshot includes no product photographs. Review licensing before combining it with any private Remi database.
+## Full catalog (version 3)
+
+`build_catalog.py` builds `local/catalog.sqlite3` from two public sources:
+
+- [Open Food Facts](https://world.openfoodfacts.org/data) export, Open Database License 1.0. If you publish a database made from it, keep the attribution and the same license.
+- USDA SR Legacy generic foods, public domain (CC0).
+
+The build of 24 December 2026 read 4,981,083 rows and kept 4,451,395 products. Rows need a name and a valid barcode. Duplicate codes keep the most scanned, most complete copy. Impossible values are removed and contradictions are flagged, never corrected. The export does not state whether values are per 100 g or 100 ml, so the unit is inferred from the pack size and marked as inferred.
+
+Product photos are by Open Food Facts contributors under CC BY-SA 3.0. The app downloads them when needed and caches them in `local/photo-cache`. They are not part of this repository.
+
+[Coverage by field and known gaps](thesis.html#c4) are in the thesis.
+
+The rest of this page describes the fixed sample of 479 products, which the app uses until the full catalog exists and which the judged queries in `evaluate.py` still use.
+
+## Sample collection and reproducibility
+
+**Database attribution.** Contains information from [Open Food Facts and its contributors](https://world.openfoodfacts.org/data). This project's deposited source extract and derived product database are available under the [Open Database License 1.0](https://opendatacommons.org/licenses/odbl/1-0/). Keep attribution and share-alike obligations with redistributed databases. See [reuse conditions](https://support.openfoodfacts.org/help/en-gb/12-api-data-reuse/94-are-there-conditions-to-use-the-api) and [terms](https://world.openfoodfacts.org/terms-of-use). The sample includes no product photographs. Review licensing before combining it with any private Remi database.
 
 ## Why this collection?
 
