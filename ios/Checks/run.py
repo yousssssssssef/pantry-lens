@@ -10,6 +10,7 @@ import os
 import random
 import subprocess
 import sys
+import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -18,9 +19,12 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 import nutrition  # noqa: E402
 import vision  # noqa: E402
+from community import Community, Entry  # noqa: E402
 from evaluate_labels import FOLDER, agrees  # noqa: E402
 from evaluate_scale import corrupt  # noqa: E402
 from nutrients import NUTRIENTS, named_allergens  # noqa: E402
+from people import OWNER  # noqa: E402
+from places import COUNTRIES  # noqa: E402
 from retrieval import ROOT as _  # noqa: E402,F401
 from store import Store  # noqa: E402
 from textnorm import normalize  # noqa: E402
@@ -28,10 +32,38 @@ from textnorm import normalize  # noqa: E402
 RESOURCES = ROOT / "ios/Resources"
 
 
+def shared(ask):
+    """The phone and the Mac must agree on records, countries, readings and links."""
+    sent = dict(barcode="6222014352416", name="Village rayeb", brand="Test Farm", category="yogurts",
+                basis="100g", kcal=60, fat=3, carbs=5, sugar=4, protein=3.2, reviewed=True, serving="30 g",
+                aliases=["رايب"], allergens=["milk"], country="EG")  # fmt: skip
+    picture = {"front": b"x", "panel": b"x"}
+    with TemporaryDirectory() as folder:
+        community = Community(folder)
+        owner, mona = {"id": OWNER, "name": "You"}, {"id": "mona", "name": "Mona"}
+        community.save(Entry(**sent), owner, picture, owner=True)
+        time.sleep(1.1)
+        community.save(Entry(**{**sent, "country": "SA", "sugar": 5}), mona, picture)
+        items = json.dumps({"items": community.shared()})
+    reading = json.dumps({
+        "draft": {"barcode": "", "name": "Halva", "ingredients": "", "allergens": [], "serving": "40 g"},
+        "fields": {"basis": "100g", "kcal": 530.0}, "confidence": {"kcal": 0.95},
+        "regions": [{"key": "kcal", "box": [0.1, 0.2, 0.3, 0.4]}], "missing": ["ingredients"],
+        "doubt": ["ingredients"], "warnings": [],
+    })  # fmt: skip
+    link = "https://mac.local:8743/#join=" + "t" * 43 + "&ca=" + "0f" * 32
+    broken = ask("shared", [" ".join(sorted(COUNTRIES)), items, reading, link])
+    back = {e.country: e for e in map(Entry.model_validate_json, ask("entry", [items]))}
+    if back["EG"].model_dump(exclude={"origin"}) != Entry(**sent).model_dump(exclude={"origin"}):
+        broken.append("an entry changes when the phone sends it back")
+    return broken
+
+
 def main():
     with TemporaryDirectory() as folder:
         tool = Path(folder) / "check"
         sources = sorted(map(str, (ROOT / "ios/Core").glob("*.swift")))
+        sources += [ROOT / "ios/App/OpenFoodFacts.swift", ROOT / "ios/Checks/decisions.swift", ROOT / "ios/Checks/records.swift"]
         subprocess.run(
             ["swiftc", "-O", "-swift-version", "5", "-o", tool, *sources, ROOT / "ios/Checks/main.swift"],
             check=True,
@@ -41,6 +73,12 @@ def main():
             path = Path(folder) / f"{kind}.json"
             path.write_text(json.dumps(data))
             return json.loads(subprocess.check_output([tool, kind, RESOURCES, path]))
+
+        failed = ask("scan", [])
+        print("scanner decisions and messages:", "all right" if not failed else failed)
+
+        broken = shared(ask)
+        print("shared products:", "all right" if not broken else broken)
 
         store = Store(ROOT / "local/catalog.sqlite3", None, normalize)
         rng = random.Random(7)
@@ -116,7 +154,7 @@ def main():
         codes = [r["barcode"] for r in rows if r["barcode"]]
         found = ask("lookup", codes)
         print(f"barcodes: {sum(a == b for a, b in zip(codes, found))} of {len(codes)}")
-        if wrong or differ:
+        if wrong or differ or failed or broken:
             sys.exit(1)
 
 

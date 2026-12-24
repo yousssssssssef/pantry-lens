@@ -3,14 +3,21 @@ import SwiftUI
 enum Screen: Hashable {
     case product(Product)
     case edit(Product)
-    case mine, settings
+    /// Change an entry that everyone sees.
+    case amend(Product)
+    case contribute(Pack)
+    case mine, settings, connect
 }
 
 struct HomeView: View {
     @Environment(Pantry.self) private var pantry
+    @Environment(Community.self) private var community
     @State private var path: [Screen] = []
     @State private var query = ""
     @State private var results: [Product]?
+    /// Why a typed barcode has no product.
+    @State private var notice: Finding?
+    @State private var tries = 0
     @State private var scanning = false
     @State private var label: LabelDraft?
 
@@ -24,10 +31,21 @@ struct HomeView: View {
             .background(Color.paper)
             .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Name or barcode")
             .autocorrectionDisabled()
-            .task(id: query) {
+            .task(id: "\(tries) \(query)") {
+                notice = nil
                 guard !query.isEmpty else { results = nil; return }
-                try? await Task.sleep(for: .milliseconds(180))
+                let number = query.allSatisfy { $0.isNumber || " -".contains($0) } && query.filter(\.isNumber).count >= 8
+                // Wait longer for a barcode, so that a half-typed one is not looked up.
+                try? await Task.sleep(for: .milliseconds(number ? 500 : 180))
                 if Task.isCancelled { return }
+                if number, let code = typedCode(query) {
+                    results = nil
+                    let answer = await pantry.find(code)
+                    if Task.isCancelled { return }
+                    if case .product(let p) = answer { results = [p] } else { notice = answer }
+                    return
+                }
+                if number { results = []; return }
                 let found = await pantry.search(query)
                 if !Task.isCancelled { results = found }
             }
@@ -43,22 +61,23 @@ struct HomeView: View {
             }
             .navigationDestination(for: Screen.self) { screen in
                 switch screen {
-                case .product(let p): ProductView(product: p, open: { path.append(.product($0)) }, edit: { path.append(.edit($0)) })
+                case .product(let p): ProductView(product: p, open: { path.append(.product($0)) }, edit: { path.append(community.mayEdit($0) ? .amend($0) : .edit($0)) })
                 case .edit(let p): EditorView(draft: LabelDraft(product: p)) { saved in finish(saved) }
-                case .mine: MyProductsView(open: { path.append(.product($0)) }, add: { path.append(.edit(Product())) })
-                case .settings: SettingsView()
+                case .amend(let p): EditorView(draft: .amending(p)) { saved in finish(saved) }
+                case .contribute(let pack):
+                    ContributeView(pack: pack, saveHere: { path = [.edit(Product(code: $0))] }, connect: { path.append(.connect) }) { saved in finish(saved) }
+                case .connect: ConnectView { path.removeLast() }
+                case .mine: MyProductsView(open: { path.append(.product($0)) }, resume: { path.append(.contribute($0)) }, add: { path.append(.contribute(Pack())) })
+                case .settings: SettingsView { path.append(.connect) }
                 }
             }
         }
-        .fullScreenCover(isPresented: $scanning) {
-            ScannerView { finding, image in
-                scanning = false
-                switch finding {
-                case .product(let p): path = [.product(p)]
-                case .label(let r): label = LabelDraft(result: r, image: image)
-                case .unknown(let code, _): path = [.edit(Product(code: code))]
-                default: break
-                }
+        .scanner(isPresented: $scanning) { finding, image in
+            scanning = false
+            switch finding {
+            case .product(let p): path = [.product(p)]
+            case .label(let r): label = LabelDraft(result: r, image: image)
+            default: if let code = finding.code { add(code) }
             }
         }
         .sheet(item: $label) { draft in
@@ -69,6 +88,11 @@ struct HomeView: View {
                 }
             }
         }
+    }
+
+    /// Continues with photos of the same product that are still waiting.
+    private func add(_ code: String) {
+        path = [.contribute(community.waiting.first { Product.key($0.code) == Product.key(code) } ?? Pack(code: code))]
     }
 
     private func finish(_ saved: Product?) { path = saved.map { [.product($0)] } ?? [] }
@@ -100,11 +124,21 @@ struct HomeView: View {
     }
 
     @ViewBuilder private var found: some View {
-        if let results {
+        if let notice, let code = notice.code {
+            VStack(alignment: .leading, spacing: 12) {
+                Text(notice.notice.title).font(.headline).foregroundStyle(Color.ink)
+                Text(notice.notice.detail).foregroundStyle(Color.muted)
+                if case .unchecked = notice { Button("Check again") { tries += 1 }.buttonStyle(QuietButton()) }
+                Button("Add this product") { add(code) }.buttonStyle(PrimaryButton())
+            }.plainRow().padding(.vertical, 8)
+        } else if let results {
             if results.isEmpty {
-                Text("Nothing found. Check the spelling, or scan the package.").foregroundStyle(Color.muted).plainRow()
+                Text(query.contains(where: \.isLetter) ? "Nothing found. Check the spelling, or scan the package."
+                     : "This is not a complete barcode. Check its digits.").foregroundStyle(Color.muted).plainRow()
             }
             ForEach(results) { row($0) }
+        } else if typedCode(query) != nil {
+            HStack(spacing: 10) { ProgressView(); Text("Looking up \(query)") }.foregroundStyle(Color.muted).plainRow()
         }
     }
 
@@ -125,6 +159,8 @@ struct Thumb: View {
         Group {
             if let own = pantry.isMine(product) ? pantry.photo(of: product) : nil {
                 Image(uiImage: own).resizable().scaledToFill()
+            } else if product.origin == .shared, product.photos["front"] != nil {
+                SharedPhoto(product: product, side: .front)
             } else if let url = OpenFoodFacts.photo(product, "front") {
                 AsyncImage(url: url) { $0.resizable().scaledToFit() } placeholder: { Color.wash }
             } else {
@@ -138,13 +174,16 @@ struct Thumb: View {
 
 struct ProductRow: View {
     let product: Product
+    var note: String?
     var body: some View {
         HStack(spacing: 12) {
             Thumb(product: product)
             VStack(alignment: .leading, spacing: 2) {
                 Text(product.name).font(.headline).lineLimit(2)
                 if !product.subtitle.isEmpty { Text(product.subtitle).font(.subheadline).foregroundStyle(Color.muted).lineLimit(1) }
-                if let kcal = product.facts[.kcal] {
+                if let note {
+                    Text(note).font(.footnote).foregroundStyle(Color.muted)
+                } else if let kcal = product.facts[.kcal] {
                     Text("\(short(kcal, digits: 0)) kcal per \(product.basis)").font(.footnote).foregroundStyle(Color.muted)
                 }
             }
@@ -152,6 +191,22 @@ struct ProductRow: View {
             if !product.nutriscore.isEmpty { Score(grade: product.nutriscore) }
         }
         .foregroundStyle(Color.ink).contentShape(.rect)
+    }
+}
+
+extension Product {
+    /// Where a shared entry comes from, and whether the owner checked it.
+    var status: String {
+        let checked = ["approved": "Checked", "hidden": "Hidden by the owner"][state ?? ""] ?? "Not checked yet"
+        return "\(countryName(country ?? "")) · \(checked)"
+    }
+}
+
+extension LabelDraft {
+    static func amending(_ p: Product) -> LabelDraft {
+        var draft = LabelDraft(product: p)
+        draft.share = .change
+        return draft
     }
 }
 
@@ -171,17 +226,48 @@ struct Score: View {
 
 struct MyProductsView: View {
     @Environment(Pantry.self) private var pantry
-    let open: (Product) -> Void, add: () -> Void
+    @Environment(Community.self) private var community
+    let open: (Product) -> Void, resume: (Pack) -> Void, add: () -> Void
     @State private var doomed: Product?
     var body: some View {
         List {
-            if pantry.mine.isEmpty {
+            if pantry.mine.isEmpty, community.given.isEmpty, community.waiting.isEmpty {
                 ContentUnavailableView("No saved products", systemImage: "archivebox",
-                                       description: Text("Scan a nutrition label, or add a product by hand.")).plainRow()
+                                       description: Text("Scan a product. If it is missing, you can add it with photos.")).plainRow()
             }
-            ForEach(pantry.mine) { p in
-                Button { open(p) } label: { ProductRow(product: p) }.listRowBackground(Color.clear)
-                    .swipeActions { Button("Delete") { doomed = p }.tint(.bad) }
+            if !community.waiting.isEmpty {
+                Section("Photos to finish") {
+                    ForEach(community.waiting) { pack in
+                        Button { resume(pack) } label: {
+                            HStack(spacing: 12) {
+                                if let front = community.photos(of: pack)[.front].flatMap(UIImage.init) {
+                                    Image(uiImage: front).resizable().scaledToFill().frame(width: 56, height: 56).clipShape(.rect(cornerRadius: 12))
+                                }
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(pack.code.isEmpty ? "No barcode yet" : pack.code).font(.headline)
+                                    Text(pack.created.formatted(date: .abbreviated, time: .shortened)).font(.subheadline).foregroundStyle(Color.muted)
+                                }
+                            }
+                            .foregroundStyle(Color.ink)
+                        }
+                        .listRowBackground(Color.clear)
+                    }
+                }
+            }
+            if !community.given.isEmpty {
+                Section("Added for everyone") {
+                    ForEach(community.given, id: \.self) { p in
+                        Button { open(p) } label: { ProductRow(product: p, note: p.status) }.listRowBackground(Color.clear)
+                    }
+                }
+            }
+            if !pantry.mine.isEmpty {
+                Section("Only on this phone") {
+                    ForEach(pantry.mine) { p in
+                        Button { open(p) } label: { ProductRow(product: p) }.listRowBackground(Color.clear)
+                            .swipeActions { Button("Delete") { doomed = p }.tint(.bad) }
+                    }
+                }
             }
         }
         .listStyle(.plain).scrollContentBackground(.hidden).background(Color.paper)
@@ -195,13 +281,34 @@ struct MyProductsView: View {
 
 struct SettingsView: View {
     @Environment(Pantry.self) private var pantry
+    @Environment(Community.self) private var community
+    let connect: () -> Void
+    @State private var leaving = false
     var body: some View {
         @Bindable var pantry = pantry
+        @Bindable var community = community
         Form {
             Section {
                 TextField("milk, nuts, e621", text: $pantry.avoid, axis: .vertical).autocorrectionDisabled().textInputAutocapitalization(.never)
             } header: { Text("Warn me about") } footer: {
                 Text("Warnings check the recorded ingredients, allergens and traces. Missing data never proves that a food is safe.")
+            }
+            Section {
+                CountryLink(title: "Your country", none: "Not chosen", country: $community.country)
+                if community.connected {
+                    LabeledContent("Connected to", value: community.host)
+                    LabeledContent("Products", value: community.entries.count.formatted())
+                    if let date = community.updated { LabeledContent("Last copied", value: date.formatted(date: .abbreviated, time: .shortened)) }
+                    Button("Disconnect", role: .destructive) { leaving = true }
+                        .confirmationDialog("Disconnect from this Mac? Shared products are removed from this phone.", isPresented: $leaving, titleVisibility: .visible) {
+                            Button("Disconnect", role: .destructive) { Task { await community.leave() } }
+                        }
+                } else {
+                    Button("Connect to your Mac", action: connect)
+                }
+            } header: { Text("Products added by people") } footer: {
+                Text(community.connected ? "When a product has entries from several countries, yours opens first."
+                     : "Your Mac holds the shared products and reads the photos of new ones.")
             }
             Section("Data") {
                 LabeledContent("Offline products", value: (pantry.catalog?.count ?? 0).formatted())
@@ -211,7 +318,7 @@ struct SettingsView: View {
                 Link("Generic foods: USDA FoodData Central", destination: URL(string: "https://fdc.nal.usda.gov")!)
             }
             Section("Privacy") {
-                Text("Your photos are read on this phone and never uploaded. Product pictures and barcodes missing from the offline catalog load from Open Food Facts, so that service can see those barcodes.")
+                Text("Photos you scan are read on this phone. Photos of a product you add for everyone go to your own Mac, and everyone who uses it can see them. Product pictures and barcodes missing from the offline catalog load from Open Food Facts, so that service can see those barcodes.")
                     .font(.subheadline)
             }
         }

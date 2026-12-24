@@ -1,46 +1,62 @@
-import AVFoundation
 import PhotosUI
 import SwiftUI
 
-/// Camera, then the photo with a scanning beam, then the answer.
+/// Finds a barcode by itself: the brackets close around it, the picture zooms in, the beam passes, and the answer opens.
 struct ScannerView: View {
     @Environment(Pantry.self) private var pantry
+    @Environment(Camera.self) private var camera
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var still
     @Environment(\.scenePhase) private var phase
     var labelOnly = false
     let done: (Finding, UIImage?) -> Void
 
-    @State private var camera = Camera()
     @State private var photo: UIImage?
     @State private var regions: [Region] = []
     @State private var status = ""
+    /// A photo or a barcode is being looked up.
+    @State private var busy = false
+    @State private var beam = false
     @State private var finding: Finding?
+    @State private var asleep = false
     @State private var picked: PhotosPickerItem?
     @State private var typing = false
     @State private var typed = ""
     @State private var work: Task<Void, Never>?
 
     var body: some View {
-        ZStack {
+        ZStack(alignment: .bottom) {
             Color(red: 0.05, green: 0.11, blue: 0.09).ignoresSafeArea()
-            if let photo { reading(photo) } else { live }
+            VStack(spacing: 0) {
+                bar
+                GeometryReader { stage(in: $0.size) }
+                    .clipShape(.rect(cornerRadius: 24)).padding(.horizontal, 12).padding(.top, 8)
+                controls.opacity(busy || finding != nil ? 0 : 1).disabled(busy || finding != nil)
+                    .overlay { if busy { progress } }
+            }
+            if let finding {
+                outcome(finding).transition(still ? .opacity : .move(edge: .bottom).combined(with: .opacity))
+            }
         }
         .foregroundStyle(.white).environment(\.colorScheme, .dark).statusBarHidden()
-        .task { await camera.start() }
-        .onDisappear { work?.cancel(); camera.stop() }
+        .animation(.smooth(duration: 0.3), value: finding == nil)
+        .onDisappear { work?.cancel() }
         .onChange(of: phase) { _, now in
-            if now == .active, photo == nil { Task { await camera.start() } } else if now == .background { camera.stop() }
+            if now == .background {
+                asleep = true
+                camera.stop()
+            } else if now == .active, asleep {
+                asleep = false
+                if !busy, finding == nil { camera.start(codes: !labelOnly) }
+            }
         }
-        .onChange(of: camera.shot) { _, shot in if let shot { begin(shot.data, code: labelOnly ? nil : shot.code) } }
+        .onChange(of: camera.lock) { _, lock in if let lock { found(lock) } }
         .onChange(of: picked) { _, item in
             guard let item else { return }
             picked = nil
-            Task {
-                if let data = try? await item.loadTransferable(type: Data.self) { begin(data) } else { status = "This photo could not be opened." }
-            }
+            read { try? await item.loadTransferable(type: Data.self) }
         }
-        .sensoryFeedback(.success, trigger: regions.isEmpty) { _, empty in !empty }
+        .sensoryFeedback(.success, trigger: camera.lock) { _, lock in lock != nil }
         .alert("Barcode", isPresented: $typing) {
             TextField("8 to 14 digits", text: $typed).keyboardType(.numberPad)
             Button("Look up") { lookUp() }
@@ -48,41 +64,79 @@ struct ScannerView: View {
         }
     }
 
-    // MARK: Camera
+    // MARK: Picture
 
-    private var live: some View {
+    @ViewBuilder private func stage(in size: CGSize) -> some View {
+        let lock = busy || finding != nil ? camera.lock : nil
+        let rest = CGRect(x: (size.width - 270) / 2, y: (size.height - (labelOnly ? 340 : 190)) / 2, width: 270, height: labelOnly ? 340 : 190)
+        let target: CGRect? = if let lock { Zoom.frame(around: lock.box, in: size) }
+            else if case .one(let box) = camera.sight { Zoom.frame(around: box, in: size) } else { nil }
+        let zoom = lock != nil && !still ? Zoom.on(target ?? rest, in: size) : Zoom()
+        let brackets = zoom.apply(target ?? rest)
+        ZStack(alignment: .topLeading) {
+            Color.black
+            CameraPreview(layer: camera.preview).frame(width: size.width, height: size.height)
+            // The frozen frame covers the preview exactly. As an overlay it cannot resize it, so nothing jumps.
+            .overlay { if let image = lock?.image ?? camera.demo { Image(uiImage: image).resizable().scaledToFill().transition(.identity) } }
+            .clipped()
+            .scaleEffect(zoom.scale, anchor: .topLeading).offset(x: zoom.x, y: zoom.y)
+            .animation(.smooth(duration: 0.35), value: zoom)
+            if let photo {
+                Color.black
+                MarkedPhoto(image: photo, regions: regions, beam: beam && !still).frame(width: size.width, height: size.height)
+            } else if camera.state == .denied || camera.state == .missing {
+                noCamera.frame(width: size.width, height: size.height)
+            } else if finding == nil || lock != nil {
+                Finder().stroke(target == nil ? .white : Color.beam, style: .init(lineWidth: target == nil ? 3 : 4, lineCap: .round))
+                    .background { if beam, lock != nil, !still { Beam().clipShape(.rect(cornerRadius: 12)) } }
+                    .frame(width: brackets.width, height: brackets.height).offset(x: brackets.minX, y: brackets.minY)
+                    .animation(still ? nil : .smooth(duration: lock == nil ? 0.2 : 0.35), value: brackets)
+                    .accessibilityHidden(true)
+            }
+        }
+    }
+
+    private var noCamera: some View {
+        VStack(spacing: 12) {
+            Image(systemName: "camera").font(.largeTitle)
+            Text(camera.state.message).multilineTextAlignment(.center)
+            if camera.state == .denied {
+                Button("Open Settings") { UIApplication.shared.open(URL(string: UIApplication.openSettingsURLString)!) }.buttonStyle(.bordered)
+            }
+        }.padding(30)
+    }
+
+    // MARK: Controls
+
+    private var bar: some View {
+        HStack {
+            Button("Close", systemImage: "xmark") { dismiss() }.labelStyle(.iconOnly).frame(width: 44, height: 44)
+            Spacer()
+            Text(labelOnly ? "Nutrition label" : "Scan a product").font(.headline)
+            Spacer()
+            Button("Light", systemImage: camera.lit ? "flashlight.on.fill" : "flashlight.off.fill") { camera.toggleLight() }
+                .labelStyle(.iconOnly).frame(width: 44, height: 44).opacity(camera.hasLight ? 1 : 0).disabled(!camera.hasLight)
+        }
+        .font(.title3).padding(.horizontal, 12)
+    }
+
+    private var hint: String {
+        switch camera.sight {
+        case .several: "Several barcodes are in view. Point at one."
+        case .one: "Barcode found. Hold still."
+        case .none where !status.isEmpty: status
+        case .none: labelOnly ? "Fill the frame with the nutrition table." : "Point at a barcode. For a label or a pack front, take a photo."
+        }
+    }
+
+    private var controls: some View {
         VStack(spacing: 0) {
-            HStack {
-                Button("Close", systemImage: "xmark") { dismiss() }.labelStyle(.iconOnly).frame(width: 44, height: 44)
-                Spacer()
-                Text(labelOnly ? "Nutrition label" : "Scan a product").font(.headline)
-                Spacer()
-                Button("Light", systemImage: camera.lit ? "flashlight.on.fill" : "flashlight.off.fill") { camera.toggleLight() }
-                    .labelStyle(.iconOnly).frame(width: 44, height: 44).opacity(camera.hasLight ? 1 : 0).disabled(!camera.hasLight)
-            }
-            .font(.title3).padding(.horizontal, 12)
-            ZStack {
-                if camera.state == .running {
-                    CameraPreview(session: camera.session).clipShape(.rect(cornerRadius: 24))
-                    Finder().stroke(.white, style: .init(lineWidth: 3, lineCap: .round)).frame(width: 270, height: labelOnly ? 340 : 190)
-                } else {
-                    VStack(spacing: 12) {
-                        Image(systemName: "camera").font(.largeTitle)
-                        Text(camera.state.message).multilineTextAlignment(.center)
-                        if camera.state == .denied {
-                            Button("Open Settings") { UIApplication.shared.open(URL(string: UIApplication.openSettingsURLString)!) }.buttonStyle(.bordered)
-                        }
-                    }.padding(30)
-                }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity).padding(.horizontal, 12).padding(.top, 8)
-            Text(status.isEmpty ? (labelOnly ? "Fill the frame with the nutrition table." : "Point at a barcode. For a label or a pack front, take a photo.") : status)
-                .font(.subheadline).multilineTextAlignment(.center).padding(14).frame(minHeight: 64)
+            Text(hint).font(.subheadline).multilineTextAlignment(.center).padding(.horizontal, 14).frame(height: 68)
             HStack {
                 PhotosPicker(selection: $picked, matching: .images) { Label("Photos", systemImage: "photo.on.rectangle").labelStyle(.iconOnly) }
                     .frame(width: 56, height: 56).background(.white.opacity(0.14), in: .circle).accessibilityLabel("Choose a photo")
                 Spacer()
-                Button { camera.capture() } label: {
+                Button { shoot() } label: {
                     Circle().fill(.white).frame(width: 70, height: 70).padding(5).overlay(Circle().stroke(.white, lineWidth: 3))
                 }
                 .accessibilityLabel("Take photo").disabled(camera.state != .running).opacity(camera.state == .running ? 1 : 0.4)
@@ -100,93 +154,155 @@ struct ScannerView: View {
         }
     }
 
-    // MARK: Reading
-
-    private func reading(_ image: UIImage) -> some View {
-        VStack(spacing: 18) {
-            Spacer(minLength: 0)
-            MarkedPhoto(image: image, regions: regions, beam: finding == nil && !still).padding(.horizontal, 16)
-            Text(status).font(.headline).multilineTextAlignment(.center).padding(.horizontal, 24)
-                .accessibilityAddTraits(.updatesFrequently)
-            outcome.padding(.horizontal, 24)
-            Spacer(minLength: 0)
-        }
-        .padding(.bottom, 16)
+    private var progress: some View {
+        VStack(spacing: 14) {
+            Text(status).font(.headline).multilineTextAlignment(.center).lineLimit(3).accessibilityAddTraits(.updatesFrequently)
+            Button("Cancel") { again() }.frame(minWidth: 88, minHeight: 44)
+        }.padding(.horizontal, 24)
     }
 
-    @ViewBuilder private var outcome: some View {
-        switch finding {
-        case .none:
-            Button("Cancel") { again() }.frame(minHeight: 44)
-        case .matches(_, let found):
-            ScrollView {
-                VStack(spacing: 10) {
-                    ForEach(found) { p in
-                        Button { done(.product(p), photo) } label: { ProductRow(product: p).padding(10).background(.white, in: .rect(cornerRadius: 14)) }
+    private func outcome(_ finding: Finding) -> some View {
+        VStack(spacing: 14) {
+            VStack(spacing: 6) {
+                Text(finding.notice.title).font(.title3.bold()).accessibilityAddTraits(.isHeader)
+                Text(finding.notice.detail).font(.subheadline).foregroundStyle(.white.opacity(0.85))
+            }
+            .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+            switch finding {
+            case .matches(_, let products):
+                ScrollView {
+                    VStack(spacing: 10) {
+                        ForEach(products) { p in
+                            Button { done(.product(p), photo) } label: { ProductRow(product: p).padding(10).background(.white, in: .rect(cornerRadius: 14)) }
+                        }
                     }
-                }
-            }.frame(maxHeight: 300)
-            Button("None of these. Try again") { again() }.frame(minHeight: 44)
-        case .unknown(let code, let note):
-            Button("Add this product") { done(.unknown(code: code, note: note), photo) }.buttonStyle(PrimaryButton())
-            Button("Scan again") { again() }.frame(minHeight: 44)
-        default:
-            Button("Try again") { again() }.buttonStyle(PrimaryButton())
+                }.frame(maxHeight: 300)
+                Button("None of these. Scan again") { again() }.frame(minHeight: 44)
+            case .missing:
+                Button("Add this product") { done(finding, photo) }.buttonStyle(PrimaryButton())
+                Button("Scan again") { again() }.frame(minHeight: 44)
+            case .unchecked(let code, _):
+                Button("Check again") { check(code) }.buttonStyle(PrimaryButton())
+                Button("Add this product") { done(finding, photo) }.frame(minHeight: 44)
+                Button("Scan again") { again() }.frame(minHeight: 44)
+            default:
+                Button("Try again") { again() }.buttonStyle(PrimaryButton())
+            }
         }
+        .padding(20).frame(maxWidth: .infinity)
+        .background(Color(red: 0.09, green: 0.17, blue: 0.14), in: .rect(cornerRadius: 24)).padding(.horizontal, 12).padding(.bottom, 8)
     }
+
+    // MARK: Reading
 
     private func again() {
         work?.cancel()
-        (photo, finding, regions, status) = (nil, nil, [], "")
-        camera.resume()
+        (photo, finding, regions, status, busy, beam) = (nil, nil, [], "", false, false)
+        camera.start(codes: !labelOnly)
     }
 
-    private func sample(_ name: String) {
-        if let url = Bundle.main.url(forResource: name, withExtension: "png"), let data = try? Data(contentsOf: url) { begin(data) }
+    private func finish(_ answer: Finding) {
+        (busy, beam) = (false, false)
+        switch answer {
+        case .product, .label: done(answer, photo)
+        default:
+            finding = answer
+            AccessibilityNotification.Announcement("\(answer.notice.title). \(answer.notice.detail)").post()
+        }
+    }
+
+    /// The live camera is sure of a barcode. The lookup starts at once and needs no photo.
+    private func found(_ lock: Camera.Lock) {
+        guard !busy, finding == nil else { return }
+        (busy, status) = (true, "Barcode \(lock.code)")
+        work = Task {
+            async let answer = pantry.find(lock.code)
+            try? await Task.sleep(for: .milliseconds(still ? 50 : 300))
+            beam = true
+            try? await Task.sleep(for: .milliseconds(still ? 250 : Int(Beam.pass * 1000)))
+            if Task.isCancelled { return }
+            status = "Looking up \(lock.code)"
+            let result = await answer
+            if !Task.isCancelled { finish(result) }
+        }
+    }
+
+    private func check(_ code: String) {
+        camera.pause()
+        (finding, busy, beam, status) = (nil, true, true, "Looking up \(code)")
+        work = Task {
+            let result = await pantry.find(code)
+            if !Task.isCancelled { finish(result) }
+        }
     }
 
     private func lookUp() {
-        let code = western(typed.filter(\.isNumber))
-        guard validCode(code) else { status = "Check the barcode. Its length or check digit is wrong."; return }
-        status = "Looking up \(code)"
+        guard let code = typedCode(typed) else { status = "Check the barcode. Its length or check digit is wrong."; return }
+        check(code)
+    }
+
+    private func shoot() {
+        guard !busy else { return }
+        (busy, status) = (true, "Reading your photo")
         work = Task {
-            let f = await pantry.find(code)
+            let (frame, glimpsed) = await camera.freeze()
             if Task.isCancelled { return }
-            if case .unknown(_, let note) = f { status = note } else { done(f, nil) }
+            (photo, beam) = (frame, true)
+            await read(camera.photo(), glimpsed: glimpsed)
         }
     }
 
-    /// `code` is a barcode that several live camera frames already agreed on.
-    private func begin(_ data: Data, code: String? = nil) {
-        guard photo == nil else { return }
+    private func sample(_ name: String) {
+        read { Bundle.main.url(forResource: name, withExtension: "png").flatMap { try? Data(contentsOf: $0) } }
+    }
+
+    private func read(_ load: @escaping () async -> Data?) {
+        guard !busy else { return }
         camera.pause()
-        guard let image = PhotoReader.image(data) else { status = "This photo could not be opened."; camera.resume(); return }
-        let shown = UIImage(cgImage: image)
-        (photo, finding, regions, status) = (shown, nil, [], "Reading your photo")
-        work = Task {
-            // The beam crosses the photo once, even when the answer is ready sooner.
-            async let pause: Void? = try? Task.sleep(for: .milliseconds(still ? 300 : 1100))
-            let read = await pantry.read(image, label: labelOnly)
-            var result = read ?? PhotoResult()
-            if let code { (result.barcode, result.several) = (code, false) }
-            let answer: Finding = if read == nil && code == nil {
-                .nothing("The text and barcode reader failed on this phone. Try again, or type the barcode.")
-            } else if labelOnly {
-                result.reading.facts.isEmpty ? .nothing("No nutrition values were found. Fill the frame with the table and add light.") : .label(result)
-            } else { await pantry.interpret(result) }
-            await pause
+        (busy, status) = (true, "Reading your photo")
+        work = Task { await read(load(), glimpsed: false) }
+    }
+
+    private func read(_ data: Data?, glimpsed: Bool) async {
+        // A full photo takes a moment to decode, so never on the main thread.
+        let image = await Task.detached(priority: .userInitiated) { data.flatMap { PhotoReader.image($0) } }.value
+        if Task.isCancelled { return }
+        guard let image else { finish(.noPhoto); return }
+        (photo, beam) = (UIImage(cgImage: image), true)
+        // The beam crosses the photo once, even when the answer is ready sooner.
+        async let pause: Void? = try? Task.sleep(for: .seconds(still ? 0.3 : Beam.pass))
+        let result = await pantry.read(image, label: labelOnly)
+        let answer = await pantry.interpret(result, label: labelOnly, glimpsed: glimpsed)
+        await pause
+        if Task.isCancelled { return }
+        beam = false
+        withAnimation(.easeOut(duration: 0.25)) { regions = result?.regions ?? [] }
+        switch answer {
+        case .product, .label:
+            status = answer.notice.title
+            try? await Task.sleep(for: .milliseconds(500))
             if Task.isCancelled { return }
-            withAnimation(.easeOut(duration: 0.25)) { regions = result.regions }
-            if case .product(let p) = answer { status = p.name } else if case .label = answer { status = "Nutrition label found" }
-            try? await Task.sleep(for: .milliseconds(550))
-            if Task.isCancelled { return }
-            switch answer {
-            case .product, .label: done(answer, shown)
-            case .matches(let text, _): status = "Closest matches for “\(text)”"; finding = answer
-            case .unknown(let code, let note): status = "\(code)\n\(note)"; finding = answer
-            case .nothing(let note): status = note; finding = answer
-            }
+        default: break
         }
+        finish(answer)
+    }
+}
+
+extension View {
+    /// Opens the scanner. The camera starts with the tap, not after the opening animation, and stops when the scanner closes.
+    func scanner(isPresented: Binding<Bool>, labelOnly: Bool = false, done: @escaping (Finding, UIImage?) -> Void) -> some View {
+        modifier(ScannerCover(isPresented: isPresented, labelOnly: labelOnly, done: done))
+    }
+}
+
+private struct ScannerCover: ViewModifier {
+    @Environment(Camera.self) private var camera
+    @Binding var isPresented: Bool
+    let labelOnly: Bool, done: (Finding, UIImage?) -> Void
+    func body(content: Content) -> some View {
+        content
+            .fullScreenCover(isPresented: $isPresented) { ScannerView(labelOnly: labelOnly, done: done) }
+            .onChange(of: isPresented) { _, open in if open { camera.start(codes: !labelOnly) } else { camera.stop() } }
     }
 }
 
@@ -207,27 +323,57 @@ struct MarkedPhoto: View {
                             .frame(width: w, height: h)
                             .position(x: (r.box[0] + r.box[2]) / 2 * g.size.width, y: (r.box[1] + r.box[3]) / 2 * g.size.height)
                     }
-                    if beam {
-                        TimelineView(.animation) { t in
-                            // Down and up again every 2.2 seconds, slower at the edges.
-                            let turn = t.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 2.2) / 2.2
-                            let y = (1 - cos(turn * 2 * .pi)) / 2 * g.size.height
-                            Rectangle().fill(Color.beam).frame(height: 3).shadow(color: .beam, radius: 12)
-                                .background(LinearGradient(colors: [.beam.opacity(0), .beam.opacity(0.35), .beam.opacity(0)], startPoint: .top, endPoint: .bottom).frame(height: 90))
-                                .position(x: g.size.width / 2, y: y)
-                        }
-                    }
+                    if beam { Beam() }
                 }
             }
             .clipShape(.rect(cornerRadius: 14)).accessibilityElement().accessibilityLabel("Your photo")
     }
 }
 
+/// A bright line that starts at the top and passes down and up. Core Animation moves it, so work in the app cannot make it stutter.
+struct Beam: UIViewRepresentable {
+    /// Seconds from top to bottom.
+    static let pass = 0.75
+
+    final class Line: UIView {
+        private let glow = CAGradientLayer(), line = CALayer()
+        private var height = 0.0
+        override init(frame: CGRect) {
+            super.init(frame: frame)
+            let color = UIColor(Color.beam)
+            glow.colors = [0, 0.4, 0].map { color.withAlphaComponent($0).cgColor }
+            line.backgroundColor = color.cgColor
+            glow.addSublayer(line)
+            layer.addSublayer(glow)
+            (isUserInteractionEnabled, clipsToBounds) = (false, true)
+        }
+        required init?(coder: NSCoder) { nil }
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            glow.bounds = CGRect(x: 0, y: 0, width: bounds.width, height: 90)
+            line.frame = CGRect(x: 0, y: 43.5, width: bounds.width, height: 3)
+            glow.position = CGPoint(x: bounds.midX, y: 0)
+            CATransaction.commit()
+            guard bounds.height > 0, bounds.height != height else { return }
+            height = bounds.height
+            let move = CABasicAnimation(keyPath: "position.y")
+            (move.fromValue, move.toValue, move.duration) = (0, height, Beam.pass)
+            (move.autoreverses, move.repeatCount, move.isRemovedOnCompletion) = (true, .infinity, false)
+            move.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            glow.add(move, forKey: "sweep")
+        }
+    }
+    func makeUIView(context: Context) -> Line { Line() }
+    func updateUIView(_ view: Line, context: Context) {}
+}
+
 /// Four corner brackets.
 struct Finder: Shape {
     func path(in r: CGRect) -> Path {
         var p = Path()
-        let l = 30.0
+        let l = min(30, r.width / 3, r.height / 3)
         for (x, y, dx, dy) in [(r.minX, r.minY, 1.0, 1.0), (r.maxX, r.minY, -1, 1), (r.maxX, r.maxY, -1, -1), (r.minX, r.maxY, 1, -1)] {
             p.move(to: .init(x: x + dx * l, y: y))
             p.addQuadCurve(to: .init(x: x, y: y + dy * l), control: .init(x: x, y: y))

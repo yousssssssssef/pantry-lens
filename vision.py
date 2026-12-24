@@ -160,12 +160,12 @@ def _image(raw: bytes) -> Image.Image:
         ) from exc
 
 
-def thumbnail(raw: bytes) -> bytes:
+def thumbnail(raw: bytes, side: int = 900) -> bytes:
     """Re-encode a user photo for storage. This drops location and camera metadata."""
     _image(raw)
     with Image.open(io.BytesIO(raw)) as image:
         image = ImageOps.exif_transpose(image).convert("RGB")
-        image.thumbnail((900, 900))
+        image.thumbnail((side, side))
         buffer = io.BytesIO()
         image.save(buffer, "JPEG", quality=85)
     return buffer.getvalue()

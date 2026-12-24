@@ -15,6 +15,10 @@ Product photos are by Open Food Facts contributors under CC BY-SA 3.0. The app d
 
 The rest of this page describes the fixed sample of 479 products, which the app uses until the full catalog exists and which the judged queries in `evaluate.py` still use.
 
+## Products added by people
+
+Shared entries and their photos are in `local/community`, separate from the public catalog. `local/catalog-countries.sqlite3` is derived from the catalog and can be rebuilt. Neither is part of this repository. See [products added by people](community.md).
+
 ## Sample collection and reproducibility
 
 **Database attribution.** Contains information from [Open Food Facts and its contributors](https://world.openfoodfacts.org/data). This project's deposited source extract and derived product database are available under the [Open Database License 1.0](https://opendatacommons.org/licenses/odbl/1-0/). Keep attribution and share-alike obligations with redistributed databases. See [reuse conditions](https://support.openfoodfacts.org/help/en-gb/12-api-data-reuse/94-are-there-conditions-to-use-the-api) and [terms](https://world.openfoodfacts.org/terms-of-use). The sample includes no product photographs. Review licensing before combining it with any private Remi database.

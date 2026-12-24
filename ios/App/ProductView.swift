@@ -2,12 +2,17 @@ import SwiftUI
 
 struct ProductView: View {
     @Environment(Pantry.self) private var pantry
+    @Environment(Community.self) private var community
     let product: Product, open: (Product) -> Void, edit: (Product) -> Void
     @State private var portion = 100.0
     @State private var better: [Product] = []
 
     /// The saved version, so that an edit shows at once.
-    private var p: Product { pantry.mine.first { $0.key == product.key } ?? product }
+    private var p: Product {
+        // An entry opened from another country stays that entry.
+        if product.origin == .shared { return community.current(product) ?? product }
+        return pantry.mine.first { $0.key == product.key } ?? product
+    }
     private var unit: String { p.basis == "100ml" ? "ml" : "g" }
 
     var body: some View {
@@ -22,6 +27,7 @@ struct ProductView: View {
                     Spacer(minLength: 12)
                     if !p.nutriscore.isEmpty { Score(grade: p.nutriscore) }
                 }
+                origin
                 warnings
                 nutrition
                 facts
@@ -36,7 +42,7 @@ struct ProductView: View {
         .foregroundStyle(Color.ink).background(Color.paper)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            if p.origin != .generic { Button(pantry.isMine(p) ? "Edit" : "Correct") { edit(p) } }
+            if p.origin != .generic { Button(p.origin == .mine || community.mayEdit(p) ? "Edit" : "Correct") { edit(p) } }
         }
         .task {
             pantry.remember(p)
@@ -50,16 +56,21 @@ struct ProductView: View {
 
     @ViewBuilder private var photos: some View {
         let kinds = [("front", "Front"), ("back", "Ingredients"), ("panel", "Nutrition")].filter { p.photos[$0.0] != nil }
-        let own = pantry.isMine(p) ? pantry.photo(of: p) : nil
+        let own = p.origin == .mine ? pantry.photo(of: p) : nil
         if own != nil || !kinds.isEmpty {
             TabView {
                 if let own { Image(uiImage: own).resizable().scaledToFit().padding(.bottom, 40).accessibilityLabel("Your photo") }
                 ForEach(kinds, id: \.0) { kind, title in
-                    AsyncImage(url: OpenFoodFacts.photo(p, kind)) { phase in
-                        if let image = phase.image { image.resizable().scaledToFit() }
-                        else if phase.error != nil {
-                            Label("Photo unavailable", systemImage: "wifi.slash").foregroundStyle(Color.muted)
-                        } else { ProgressView() }
+                    Group {
+                        if p.origin == .shared, let side = Side(rawValue: kind) { SharedPhoto(product: p, side: side) }
+                        else {
+                            AsyncImage(url: OpenFoodFacts.photo(p, kind)) { phase in
+                                if let image = phase.image { image.resizable().scaledToFit() }
+                                else if phase.error != nil {
+                                    Label("Photo unavailable", systemImage: "wifi.slash").foregroundStyle(Color.muted)
+                                } else { ProgressView() }
+                            }
+                        }
                     }
                     .padding(.bottom, 40).frame(maxWidth: .infinity, maxHeight: .infinity).accessibilityLabel("\(title) photo")
                     .overlay(alignment: .topLeading) { Text(title).font(.caption.weight(.semibold)).padding(6).background(.white.opacity(0.9), in: .capsule) }
@@ -67,6 +78,16 @@ struct ProductView: View {
             }
             .tabViewStyle(.page).indexViewStyle(.page(backgroundDisplayMode: .always))
             .frame(height: 300).padding(12).background(.white, in: .rect(cornerRadius: 22))
+        }
+    }
+
+    @ViewBuilder private var origin: some View {
+        if p.origin == .shared {
+            if p.state == "hidden" { alert("The owner has hidden this entry. Only you and the owner can see it.", .fair) }
+            else if p.state != "approved" { alert("Added by a person and not checked yet. Compare it with the package.", .fair) }
+            ForEach(community.elsewhere(p), id: \.self) { other in
+                Button("Show the entry from \(countryName(other.country ?? ""))") { open(other) }.fontWeight(.medium).tint(.leaf)
+            }
         }
     }
 
@@ -156,6 +177,7 @@ struct ProductView: View {
         let date = Date(timeIntervalSince1970: Double(p.modified)).formatted(date: .abbreviated, time: .omitted)
         return switch p.origin {
         case .mine: "You, saved \(date)"
+        case .shared: "Added by a person in \(countryName(p.country ?? "")), changed \(date)"
         case .generic: "USDA FoodData Central"
         case .online: "Open Food Facts, loaded online, updated \(date)"
         case .catalog: "Open Food Facts, updated \(date)"

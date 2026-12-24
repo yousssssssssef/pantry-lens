@@ -67,5 +67,14 @@ case "lookup":
     let catalog = try Catalog(resources.appendingPathComponent("catalog.sqlite3"), rules: rules)
     let codes: [String] = try load(arguments[3])
     try emit(codes.map { catalog.lookup($0)?.code ?? "" })
+case "scan":
+    try emit(await scanFailures(PhotoReader(parser: parser)))
+case "shared":
+    let answers: [String] = try load(arguments[3])
+    try emit(sharedFailures(countries: answers[0], items: Data(answers[1].utf8), reading: Data(answers[2].utf8), link: answers[3]))
+case "entry":
+    // The form a phone would send for each record, for the Python side to validate.
+    let texts: [String] = try load(arguments[3])
+    try emit((Product.sharedList(Data(texts[0].utf8)) ?? []).map { String(decoding: $0.entry(country: $0.country!)!, as: UTF8.self) })
 default: fatalError("unknown check")
 }

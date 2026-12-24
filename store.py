@@ -18,6 +18,7 @@ from pathlib import Path
 import numpy as np
 from rapidfuzz import fuzz, process
 
+import places
 from nutrients import NUTRIENTS, mentions, named_allergens
 
 CANDIDATES = 400
@@ -70,6 +71,12 @@ class Store:
         # Vector n belongs to row n, so vectors older than the catalog describe other products.
         fresh = vectors.exists() and vectors.stat().st_mtime >= self.meta["built"]
         self.vectors = np.load(vectors, mmap_mode="r") if fresh else None
+        self.countries = places.ready(self.path, self.meta["built"])
+
+    def prepare(self):
+        """Build the country list once per catalog. Takes about 20 seconds."""
+        if self.countries is None:
+            self.countries = places.build(self.path, self.meta["built"])
 
     @cached_property
     def categories(self):
@@ -103,6 +110,10 @@ class Store:
             db = sqlite3.connect(f"file:{self.path}?mode=ro&immutable=1", uri=True)
             db.executescript("PRAGMA mmap_size=8000000000; PRAGMA cache_size=-20000;")
             self._local.db = db
+            self._local.places = False
+        if not self._local.places and getattr(self, "countries", None) is not None:
+            db.execute("ATTACH ? AS side", (f"file:{places.side_file(self.path)}?mode=ro",))
+            self._local.places = True
         return db
 
     def sql(self, query, values=()):
@@ -193,6 +204,19 @@ class Store:
                 values.append(filters[key])
         if filters.get("exclude"):
             sql += " AND p.ingredients!=''"
+        if filters.get("nutriscore"):
+            sql += " AND p.nutriscore=?"
+            values.append(filters["nutriscore"])
+        if filters.get("category"):
+            sql += " AND instr(p.category||', '||p.categories,?)>0"
+            values.append(self.normalize(filters["category"]))
+        if code := filters.get("country"):
+            if self.countries is not None:
+                sql += " AND EXISTS(SELECT 1 FROM side.sold s WHERE s.country=? AND s.id=p.id)"
+                values.append(code)
+            else:
+                sql += " AND instr(', '||p.countries||', ',?)>0"
+                values.append(f", {places.COUNTRIES[code][0]}, ")
         return sql, values
 
     def _excluded(self, filters):
@@ -225,6 +249,13 @@ class Store:
             named = "brand : (" + " AND ".join(f'"{t}"' for t in brand) + ")"
             expression = f"{expression} AND {named}" if expression else named
         where, values = self._where(filters)
+        if not expression and filters.get("country") and self.countries is not None:
+            # Walk the country's own list instead of the whole catalog.
+            sql = (
+                f"SELECT {LIGHT} FROM side.sold o CROSS JOIN products p ON p.id=o.id"
+                f" WHERE o.country=? AND o.id>=?{where} ORDER BY o.id LIMIT ?"
+            )
+            return self.sql(sql, [filters["country"], start, *values, limit])
         if not expression:
             sql = f"SELECT {LIGHT} FROM products p WHERE p.id>=?{where} ORDER BY p.id LIMIT ?"
             return self.sql(sql, [start, *values, limit])
@@ -251,6 +282,21 @@ class Store:
                 kept = groups[:skip] + groups[skip + 1 :]
                 found.update((r[0], r) for r in self._match(clause(kept), filters, 0, 80))
         return list(found.values())
+
+    def browse(self, text, filters, after=0, limit=50):
+        """One page of the catalog in popularity order, without ranking."""
+        digits = text.replace(" ", "")
+        if digits.isdigit():
+            row = self.lookup(digits)
+            return {"items": [row] if row else [], "next": None}
+        words = self.normalize(text).split()[:12]
+        if text and not words:
+            return {"items": [], "next": None}
+        expression = " AND ".join(f'"{w}"' for w in words)
+        excluded = self._excluded(filters)
+        found = self._match(expression, filters, after + 1, limit)
+        ids = [r[0] for r in self._drop(found, excluded)]
+        return {"items": self.records(ids), "next": found[-1][0] if len(found) == limit else None}
 
     def _dense(self, query, limit):
         if self.vectors is None:

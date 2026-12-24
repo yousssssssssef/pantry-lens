@@ -12,6 +12,7 @@ import ipaddress
 import os
 import re
 import signal
+import ssl
 import subprocess
 import sys
 from datetime import datetime, timedelta, timezone
@@ -113,6 +114,17 @@ def certificates(folder, host, address):
     return ca, leaf, leaf_key
 
 
+def chain(folder, ca, leaf):
+    """Server and authority certificates in one file, and the authority's fingerprint.
+
+    The iPhone app gets the fingerprint from the connection code. It then recognises this Mac
+    without an installed certificate, so the server has to send the authority along.
+    """
+    both = Path(folder) / "chain.crt"
+    both.write_text(leaf.read_text().rstrip() + "\n" + ca.read_text())
+    return both, hashlib.sha256(ssl.PEM_cert_to_DER_cert(ca.read_text())).hexdigest()
+
+
 def fresh(note, expected):
     try:
         names, until = note.read_text().split("\n")
@@ -166,6 +178,7 @@ def main():
         sys.exit("No private network address was found. Connect this Mac to Wi-Fi and try again.")
     local = Path(os.getenv("PANTRY_LOCAL", ROOT / "local"))
     ca, leaf, key = certificates(local / "phone", host, address)
+    both, fingerprint = chain(local / "phone", ca, leaf)
     os.environ["PANTRY_HOSTS"] = f"{host},{address}"
 
     import app
@@ -174,13 +187,14 @@ def main():
         "url": f"https://{host}:{phone_port}",
         "address": f"https://{address}:{phone_port}",
         "certificate": str(ca),
+        "fingerprint": fingerprint,
     }
     # Client addresses and search words would otherwise appear in the terminal.
     common = {"access_log": False, "log_level": "warning", "proxy_headers": False}
     mac = uvicorn.Config(app.app, host="127.0.0.1", port=port, **common)
     phones = uvicorn.Config(
         remote(app.app), host=address, port=phone_port, lifespan="off", limit_concurrency=100,
-        ssl_certfile=str(leaf), ssl_keyfile=str(key), **common,
+        ssl_certfile=str(both), ssl_keyfile=str(key), **common,
     )  # fmt: skip
     print(f"This Mac: http://127.0.0.1:{port}")
     print(f"Phones:   https://{host}:{phone_port} (choose Phones on the Mac page to connect one)")

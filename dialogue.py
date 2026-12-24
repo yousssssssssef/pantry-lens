@@ -113,7 +113,7 @@ def respond(index, q, mode="hybrid", context=(), filters=None):
         if not r:
             return dict(
                 reply(
-                    "This barcode is new. Add the product from its nutrition label or check Open Food Facts.",
+                    "This barcode is new here. Photograph the package to add it for everyone.",
                     method="barcode",
                 ),
                 missing_code=code,

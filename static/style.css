@@ -1361,6 +1361,72 @@ pre {
   box-shadow: 0 12px 30px -8px #102e1866;
 }
 
+/* Adding a product for everyone */
+nav .link {
+  padding: 8px 14px;
+  border-radius: 12px;
+  font-weight: 560;
+  font-size: 15px;
+  text-decoration: none;
+}
+nav .link:hover {
+  background: var(--wash);
+}
+fieldset {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  margin: 14px 0 0;
+  padding: 0;
+  border: 0;
+}
+#views {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+#views .pack {
+  min-height: 168px;
+  overflow: hidden;
+}
+#views .has {
+  border-style: solid;
+}
+#views .pack img {
+  height: 104px;
+}
+#views b,
+#views small {
+  display: block;
+}
+.working .has::after {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: 34%;
+  border-bottom: 3px solid var(--green);
+  background: linear-gradient(transparent, #12563e40);
+  animation: beam 1.15s cubic-bezier(0.45, 0, 0.55, 1) infinite alternate;
+}
+#addNote:empty {
+  display: none;
+}
+#addNote {
+  margin: 0;
+  font-weight: 560;
+}
+#entry .doubt {
+  border-color: var(--medium);
+  background: #f6eed7;
+}
+.elsewhere {
+  align-items: center;
+  margin: 0 0 10px;
+}
+#given h3 {
+  margin: 22px 0 8px;
+}
+
 @media (max-width: 760px) {
   nav {
     height: 60px;

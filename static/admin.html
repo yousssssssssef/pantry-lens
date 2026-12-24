@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>All data · Pantry Lens</title>
+    <link rel="stylesheet" href="/static/style.css" />
+    <link rel="stylesheet" href="/static/admin.css" />
+    <script defer src="/static/admin.js"></script>
+  </head>
+  <body>
+    <header>
+      <nav>
+        <a href="/" class="logo">Pantry Lens</a>
+        <a href="/" class="link">Back to the app</a>
+      </nav>
+    </header>
+    <main>
+      <div class="row top">
+        <h1>All data</h1>
+        <label class="hold"
+          ><input type="checkbox" id="hold" />Keep new entries private until I approve them</label
+        >
+      </div>
+      <p id="totals" role="status">Loading…</p>
+      <div class="panes">
+        <aside aria-label="Countries">
+          <input id="find" type="search" placeholder="Find a country" aria-label="Find a country" />
+          <div class="scroll">
+            <table id="countries">
+              <thead>
+                <tr>
+                  <th scope="col">Country</th>
+                  <th scope="col">Added</th>
+                  <th scope="col">To check</th>
+                  <th scope="col">Public</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </aside>
+        <section>
+          <div class="tabs" role="group" aria-label="Data source">
+            <button data-source="entries" aria-pressed="true">Added by people</button>
+            <button data-source="catalog" aria-pressed="false">Public catalog</button>
+          </div>
+          <form id="narrow">
+            <input name="text" type="search" maxlength="100" dir="auto" placeholder="Name, brand or barcode" aria-label="Name, brand or barcode" />
+            <select name="state" data-for="entries" aria-label="Status">
+              <option value="">Any status</option>
+              <option value="new">To check</option>
+              <option value="approved">Checked</option>
+              <option value="hidden">Hidden</option>
+            </select>
+            <select name="issue" data-for="entries" aria-label="Problems">
+              <option value="">With or without problems</option>
+              <option value="flags">Values do not fit together</option>
+              <option value="nutrition">Nutrition values missing</option>
+              <option value="ingredients">Ingredients missing</option>
+            </select>
+            <select name="person" data-for="entries" aria-label="Added by">
+              <option value="">Added by anyone</option>
+            </select>
+            <select name="category" data-for="entries" aria-label="Category">
+              <option value="">Any category</option>
+            </select>
+            <select name="sort" data-for="entries" aria-label="Order">
+              <option value="newest">Newest first</option>
+              <option value="oldest">Oldest first</option>
+              <option value="name">By name</option>
+              <option value="country">By country</option>
+            </select>
+            <input name="kind" data-for="catalog" maxlength="60" placeholder="Category" aria-label="Category" />
+            <input name="brand" data-for="catalog" maxlength="100" placeholder="Brand" aria-label="Brand" />
+            <select name="nutriscore" data-for="catalog" aria-label="Nutri-Score">
+              <option value="">Any Nutri-Score</option>
+              <option value="a">A</option>
+              <option value="b">B</option>
+              <option value="c">C</option>
+              <option value="d">D</option>
+              <option value="e">E</option>
+            </select>
+          </form>
+          <div class="row found">
+            <b id="found"></b>
+            <span class="actions" id="exports">
+              <a id="csv" download>Export CSV</a><a id="json" download>Export JSON</a>
+            </span>
+          </div>
+          <div id="rows"></div>
+          <button id="next" hidden>Show more</button>
+        </section>
+      </div>
+    </main>
+    <dialog id="record" aria-labelledby="recordname"></dialog>
+  </body>
+</html>

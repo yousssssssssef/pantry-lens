@@ -40,7 +40,9 @@ class Server:
             [sys.executable, "-m", "uvicorn", "app:app", "--port", str(self.port),
              "--log-level", "warning"],
             cwd=ROOT,
-            env={**os.environ, "PANTRY_DB": str(Path(self.folder) / "library.db")},
+            env={**os.environ, "PANTRY_DB": str(Path(self.folder) / "library.db"),
+                 "PANTRY_LOCAL": str(Path(self.folder) / "local"),
+                 "PANTRY_CATALOG": str(ROOT / "local/catalog.sqlite3")},
         )
         for _ in range(200):
             if self.process.poll() is not None:
@@ -139,7 +141,7 @@ def library(page, server):
     assert page.input_value("[name=barcode]") == NEW
     page.fill("[name=name]", "Testing only rayeb")
     page.fill("#entry [name=brand]", "Lab")
-    page.fill("[name=category]", "yogurts")
+    page.fill("#entry [name=category]", "yogurts")
     page.click("#attach")
     page.click("#scanner [data-close]")
     page.click("#attach")

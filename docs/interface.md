@@ -24,10 +24,10 @@ Type a question while a product is open: "how much salt in 30 g", "contains nuts
 
 ## Add a missing product
 
-1. Scan or type the barcode. Choose **Look up online** or **Add it from the label**.
-2. Enter the name, brand and category, then choose **Read label**.
-3. Check every value against the package. Leave unreadable fields empty. Enter 0 only if the package says 0.
-4. Add photos of the front and the ingredients if you like, confirm the check box and save.
+1. Scan or type the barcode.
+2. Choose **Add it with photos** to fill in the product from photos and share it with everyone who uses this Pantry Lens. See [products added by people](community.md).
+3. Or choose **Look up online** to ask Open Food Facts, or **Save it only for me** to type it or read the label for yourself alone.
+4. Compare every value with the package. Leave unreadable fields empty. Enter 0 only if the package says 0. Then confirm the check box and save.
 
 ## Warning words
 

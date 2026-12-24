@@ -430,7 +430,7 @@ async function readPhoto(file) {
   const ticket = ++sequence;
   setLab(false);
   try {
-    const d = await perform(file, sendImage('scan', file), outcome);
+    const d = await perform(file, sendImage('scan?home=' + (store('lens.country') || ''), file), outcome);
     if (!d || ticket !== sequence) return;
     if (d.multiple) {
       reading.close();
@@ -460,7 +460,7 @@ async function readPhoto(file) {
       document.body.classList.add('compact');
       show(
         'scan',
-        `<div class="row head"><button data-home>${icon('back')}Home</button></div><div class="read"><figure class="plate" id="shot"><img alt="Your photo"><div>${markup(d.regions)}</div></figure><div>${scanHTML(d)}<div class="actions">${Object.keys(d.fields).length ? '<button class="primary" data-fromscan>Save as a product</button>' : ''}<button data-rescan>${icon('camera')}Take another photo</button></div></div></div>`,
+        `<div class="row head"><button data-home>${icon('back')}Home</button></div><div class="read"><figure class="plate" id="shot"><img alt="Your photo"><div>${markup(d.regions)}</div></figure><div>${scanHTML(d)}<div class="actions">${Object.keys(d.fields).length ? '<button class="primary" data-contribute="">Add this product</button><button data-fromscan>Save it only for me</button>' : ''}<button data-rescan>${icon('camera')}Take another photo</button></div></div></div>`,
       );
       showShot(file);
       window.scrollTo(0, 0);
@@ -591,14 +591,18 @@ function applyScan(d) {
   dirty = true;
   field('reviewed').checked = false;
 }
-function openEditor(row = {}, reading = null) {
+// Set while the editor holds an entry for everyone instead of a private product.
+let shared = null;
+function openEditor(row = {}, reading = null, everyone = null) {
   $('library').close();
   form.reset();
-  original = row.local ? row : null;
-  packs = {};
+  shared = everyone;
+  original = row.local || shared?.revision ? row : null;
+  packs = shared?.photos || {};
   originType = row.local ? row.origin : row.barcode && row.name ? 'online' : 'manual';
   dirty = false;
   $('more').open = false;
+  form.querySelectorAll('.doubt').forEach((f) => f.classList.remove('doubt'));
   $('entryError').textContent = '';
   show('evidence', '');
   for (const k of [
@@ -611,13 +615,42 @@ function openEditor(row = {}, reading = null) {
     'aliases',
     'ingredients',
     'allergens',
+    'serving',
     ...Object.keys(macro),
   ])
     field(k).value = Array.isArray(row[k]) ? row[k].join(', ') : (row[k] ?? '');
   field('barcode').readOnly = !!(original || row.barcode);
+  $('sharedFields').hidden = !shared;
+  field('country').required = !!shared;
+  field('country').value = shared?.country || '';
+  field('country').disabled = !!shared?.revision;
+  $('ednote').textContent = shared
+    ? 'Compare each value with the package. Everyone will see what you save.'
+    : 'Use one package. Check its barcode and nutrition column before saving.';
   $('remove').hidden = !original;
-  $('edtitle').textContent = original ? 'Edit product' : row.name ? 'Correct this record' : 'Add a product';
-  $('save').textContent = original ? 'Save changes' : 'Save product';
+  $('edtitle').textContent = original ? 'Edit product' : shared ? 'Check the details' : row.name ? 'Correct this record' : 'Add a product';
+  $('save').textContent = original ? 'Save changes' : shared ? 'Add for everyone' : 'Save product';
+  if (shared?.reading) {
+    const seen = shared.reading,
+      sure = Object.keys(macro).filter((k) => seen.confidence[k] >= 0.9);
+    for (const [k, v] of Object.entries(seen.fields)) if (v != null) field(k).value = v;
+    const doubt = Object.keys(macro).filter((k) => seen.fields[k] != null && !sure.includes(k));
+    for (const k of [...doubt, ...seen.doubt]) field(k).classList.add('doubt');
+    show(
+      'evidence',
+      `<b>${seen.missing.length ? 'Not found: ' + esc(seen.missing.join(', ')) + '.' : 'All parts were read.'}</b><p>${
+        doubt.length
+          ? 'Check these first: ' + esc(doubt.map((k) => MACRO[k][0].toLowerCase()).join(', ')) + '.'
+          : Object.keys(seen.fields).length ? 'Two readers agree on every nutrition value.' : ''
+      } ${
+        seen.doubt.length
+          ? '<b>Compare the ingredients word by word.</b> The two readers disagree, and allergens depend on them.'
+          : ''
+      } ${esc(seen.warnings.join(' '))}</p>`,
+    );
+    $('more').open = true;
+    dirty = true;
+  }
   if (reading) {
     applyScan({ ...reading, preview: (previewUrl = URL.createObjectURL(reading.file)) });
     if (Object.keys(reading.fields).length) packs.panel = reading.file;
@@ -635,6 +668,7 @@ editor.oncancel = (e) => {
 };
 form.oninput = (e) => {
   dirty = true;
+  e.target.classList.remove('doubt');
   if (e.target !== field('reviewed')) field('reviewed').checked = false;
 };
 document.addEventListener('click', (e) => {
@@ -655,7 +689,15 @@ document.addEventListener('click', (e) => {
 });
 async function commit(remove = false) {
   if (busy) return;
-  if (remove && (!original || !confirm('Delete this local product and remove it from search?')))
+  if (
+    remove &&
+    (!original ||
+      !confirm(
+        shared
+          ? 'Delete this entry and its photos for everyone? This cannot be undone.'
+          : 'Delete this local product and remove it from search?',
+      ))
+  )
     return;
   const data = Object.fromEntries(new FormData(form));
   data.reviewed = field('reviewed').checked;
@@ -667,6 +709,9 @@ async function commit(remove = false) {
       .split(/[,،]/)
       .map((t) => t.trim())
       .filter(Boolean);
+  if (shared) return commitShared(data, remove);
+  delete data.country;
+  delete data.serving;
   const path = original
     ? 'products/' + original.id + '?revision=' + encodeURIComponent(original.revision)
     : 'products';
@@ -706,10 +751,50 @@ async function commit(remove = false) {
     form.inert = false;
   }
 }
+async function commitShared(data, remove) {
+  data.country = shared.country || data.country;
+  if (!shared.revision) data.country = field('country').value;
+  const path = shared.revision
+    ? `contributions/${original.barcode}/${shared.country}?revision=${encodeURIComponent(shared.revision)}`
+    : 'contributions';
+  const body = new FormData();
+  body.append('entry', JSON.stringify(data));
+  for (const [kind, file] of Object.entries(packs)) body.append(kind, file);
+  busy = true;
+  $('entryError').textContent = '';
+  form.inert = true;
+  try {
+    const reply = await request(path, {
+      method: remove ? 'DELETE' : shared.revision ? 'PUT' : 'POST',
+      body: remove ? undefined : body,
+    });
+    dirty = false;
+    packs = {};
+    editor.close();
+    if (shared.back) return location.assign(remove ? '/admin' : shared.back);
+    refreshCount();
+    if (remove) {
+      goHome();
+      toast('Entry deleted');
+    } else if (reply.visible) {
+      await run('id:' + reply.item.id, { ctx: [] });
+      toast('Added ' + reply.item.name + ' for everyone');
+    } else {
+      goHome();
+      toast('Thank you. The owner checks it before others see it.');
+    }
+  } catch (e) {
+    $('entryError').textContent = e.message;
+    $('entryError').scrollIntoView({ block: 'nearest' });
+  } finally {
+    busy = false;
+    form.inert = false;
+  }
+}
 form.onsubmit = (e) => {
   e.preventDefault();
   commit();
 };
 $('remove').onclick = () => commit(true);
 
-if (location.hash) followRoute();
+if (location.hash && !location.hash.startsWith('#edit=')) followRoute();

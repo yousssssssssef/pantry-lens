@@ -40,7 +40,7 @@ $('leave').onclick = async () => {
   try {
     await request('session', { method: 'DELETE' });
     // The next person on this phone should not see this history.
-    ['lens.history', 'lens.avoid'].forEach((k) => localStorage.removeItem(k));
+    ['lens.history', 'lens.avoid', 'lens.country'].forEach((k) => localStorage.removeItem(k));
     location.replace('/');
   } catch (e) {
     toast(e.message);
@@ -119,7 +119,7 @@ $('phones').addEventListener('click', async (event) => {
     if (b.dataset.invite) return await showCode(b.dataset.invite, b.dataset.name);
     if (b.dataset.phone) await request('phones/' + b.dataset.phone, { method: 'DELETE' });
     else if (b.dataset.person) {
-      if (!confirm(`Delete ${b.dataset.name} and all products and photos they saved? This cannot be undone.`))
+      if (!confirm(`Delete ${b.dataset.name} and the products and photos they saved for themselves? Products they added for everyone stay. This cannot be undone.`))
         return;
       hideCode();
       await request('people/' + b.dataset.person, { method: 'DELETE' });

@@ -1,6 +1,6 @@
 # iPhone app
 
-A native app in `ios/` that works without the Mac. It reads barcodes and labels on the phone with Apple Vision and carries 511,541 products offline. It needs iOS 17 or later and Xcode with [XcodeGen](https://github.com/yonaskolb/XcodeGen).
+A native app in `ios/` that scans and searches without the Mac. Adding products for everyone needs the Mac. It reads barcodes and labels on the phone with Apple Vision and carries 511,541 products offline. It needs iOS 17 or later and Xcode with [XcodeGen](https://github.com/yonaskolb/XcodeGen).
 
 ## Install
 
@@ -28,9 +28,22 @@ With a free Apple Account the app stops opening after 7 days. Press Run again to
 - A photo of a nutrition label opens a review form with a box around each value that was read. Nothing is saved before you confirm it.
 - Search accepts names and barcodes, including Arabic digits.
 - Barcodes missing from the offline catalog are looked up at Open Food Facts.
-- Corrections, saved products, recent products and warning terms stay on the phone.
+- Corrections, products saved only for you, recent products and warning terms stay on the phone.
+- A missing product can be added with photos, for everyone who uses your Pantry Lens.
 
-Comparison, questions and the experiment page exist only in the Mac app. The two apps do not share saved products.
+Comparison, questions, the experiment page and the owner's view of all data exist only in the Mac app. Products saved only for you are not shared between the two apps. [Products added for everyone](community.md) are.
+
+## Add a product for everyone
+
+1. Connect once: on the Mac, open `Start Pantry Lens for Phones.command`, choose **Phones**, then **Connect** beside a name. In the app, open Settings, choose **Connect to your Mac** and scan the code. The app needs no certificate, because the code tells it which Mac to trust.
+2. Scan the barcode. If it is missing, choose **Add this product**.
+3. Choose the country where you bought it, then photograph the front and the nutrition facts. A photo of the ingredients is optional.
+4. Choose **Read the photos**. The Mac reads them in about 15 seconds.
+5. Compare the form with the package, then choose **Add for everyone**.
+
+In a shop, choose **Finish later**. The photos wait on the phone under **My products** until you are on the same Wi-Fi as the Mac.
+
+The phone keeps a copy of all shared products, so they open without the Mac. The copy is renewed when the app opens. If a product has entries from several countries, yours opens first.
 
 ## Accuracy
 
@@ -40,4 +53,4 @@ On the 140 development photos the Swift reader finds values with precision 0.82 
 
 ## Privacy
 
-Photos stay on the phone. Open Food Facts receives barcodes that are missing offline and the addresses of the product pictures you view, which contain the barcode.
+Scanned photos stay on the phone. Photos of a product you add for everyone go to your Mac over an encrypted connection, and everyone who uses your Pantry Lens can see them. Disconnecting removes the shared products from the phone. Open Food Facts receives barcodes that are missing offline and the addresses of the product pictures you view, which contain the barcode.

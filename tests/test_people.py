@@ -34,7 +34,7 @@ def mac(tmp_path, monkeypatch, clock):
     monkeypatch.setattr(app, "library", library)
     monkeypatch.setattr(app, "people", People(tmp_path / "people", library, clock))
     monkeypatch.setattr(
-        app.app.state, "phone", {"url": "https://mac.local:1", "address": "https://10.0.0.2:1"},
+        app.app.state, "phone", {"url": "https://mac.local:1", "address": "https://10.0.0.2:1", "fingerprint": "ab" * 32},
         raising=False,
     )  # fmt: skip
     return TestClient(app.app)
@@ -45,7 +45,7 @@ def visitor():
 
 
 def token(mac, person):
-    return mac.post(f"/api/people/{person}/invite").json()["url"].split("#join=")[1]
+    return mac.post(f"/api/people/{person}/invite").json()["url"].split("#join=")[1].split("&")[0]
 
 
 def pair(mac, person):
@@ -218,3 +218,7 @@ def test_certificate_is_reused_and_follows_the_address(tmp_path):
     assert leaf.read_bytes() != first and ca.read_bytes() == authority
     assert key.stat().st_mode & 0o077 == 0
     phone.run(phone.OPENSSL, "verify", "-CAfile", str(ca), str(leaf))
+    both, fingerprint = phone.chain(tmp_path, ca, leaf)
+    assert both.read_text().count("BEGIN CERTIFICATE") == 2 and "PRIVATE" not in both.read_text()
+    shown = phone.run(phone.OPENSSL, "x509", "-in", str(ca), "-noout", "-fingerprint", "-sha256")
+    assert shown.split("=")[1].replace(":", "").lower() == fingerprint
