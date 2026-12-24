@@ -6,8 +6,8 @@ import Vision
 struct PhotoResult {
     var barcode: String?
     var several = false
-    /// The barcode was visible but too small to trust.
-    var tiny = false
+    /// Bars were visible but too small or damaged to trust.
+    var unclear = false
     var reading = Reading()
     var headline = ""
     var regions: [Region] = []
@@ -27,8 +27,8 @@ struct PhotoReader {
     }
 
     /// Bars under 1.6 pixels can be misread as another code whose check digit also fits.
-    static func readable(_ code: String, width: Double) -> Bool {
-        width / (code.count == 8 ? 67 : 95) >= 1.6
+    static func readable(_ code: String, width: Double, short: Bool = false) -> Bool {
+        width / (short ? 51 : code.count == 8 ? 67 : 95) >= 1.6
     }
 
     func read(_ image: CGImage, labelOnly: Bool = false) throws -> PhotoResult {
@@ -36,19 +36,20 @@ struct PhotoReader {
         let handler = VNImageRequestHandler(cgImage: image)
         var result = PhotoResult()
         let codes = VNDetectBarcodesRequest()
-        codes.symbologies = [.ean8, .ean13]
+        codes.symbologies = [.ean8, .ean13, .upce]
         Self.prepare(codes)
         try handler.perform([codes])
         var found: [String: Region] = [:]
         for c in codes.results ?? [] {
-            guard let code = c.payloadStringValue, validCode(code) else { continue }
+            let short = c.symbology == .upce
+            guard let code = checkedCode(c.payloadStringValue, short: short) else { result.unclear = true; continue }
             let q = Self.corners(c)
             let width = hypot((q[2] - q[0]) * size.0, (q[3] - q[1]) * size.1)
-            if Self.readable(code, width: width) {
+            if Self.readable(code, width: width, short: short) {
                 let xs = [q[0], q[2], q[4], q[6]], ys = [q[1], q[3], q[5], q[7]]
                 found[code] = Region(key: "barcode", box: [xs.min()!, ys.min()!, xs.max()!, ys.max()!])
             } else {
-                result.tiny = true
+                result.unclear = true
             }
         }
         result.several = found.count > 1

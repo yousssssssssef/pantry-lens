@@ -3,13 +3,18 @@ import SwiftUI
 @main
 struct PantryLensApp: App {
     @State private var pantry = Pantry()
+    @State private var camera = Camera()
+    @Environment(\.scenePhase) private var phase
     var body: some Scene {
         WindowGroup {
-            HomeView().environment(pantry).tint(.leaf)
+            HomeView().environment(pantry).environment(pantry.community).environment(camera).tint(.leaf)
                 .task {
+                    camera.prepare()
                     await pantry.open()
+                    await pantry.community.refresh()
                     if CommandLine.arguments.contains("--selftest") { await selfTest() }
                 }
+                .onChange(of: phase) { _, now in if now == .active { Task { await pantry.community.refresh() } } }
         }
     }
 }

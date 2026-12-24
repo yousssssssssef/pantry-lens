@@ -11,19 +11,32 @@ enum OpenFoodFacts {
     private static let session: URLSession = {
         let c = URLSessionConfiguration.default
         c.timeoutIntervalForRequest = 8
+        c.timeoutIntervalForResource = 12
         c.httpAdditionalHeaders = ["User-Agent": "PantryLens/3.0 (iOS food scanner)"]
         return URLSession(configuration: c)
     }()
 
-    static func product(_ code: String) async throws -> Product? {
+    /// A product, or an honest reason why there is none.
+    static func find(_ code: String) async -> Finding {
         guard validCode(code), let url = URL(string: "https://world.openfoodfacts.org/api/v2/product/\(code).json?fields=\(fields)")
-        else { return nil }
-        let (data, response) = try await session.data(from: url)
-        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-        if status == 404 { return nil }
-        guard status == 200, let body = try JSONSerialization.jsonObject(with: data) as? [String: Any]
-        else { throw URLError(.badServerResponse) }
-        return (body["product"] as? [String: Any]).flatMap { convert($0, code) }
+        else { return .missing(code: code, listed: false) }
+        do {
+            let (data, response) = try await session.data(from: url)
+            return answer(data, status: (response as? HTTPURLResponse)?.statusCode ?? 0, code)
+        } catch {
+            let offline: Set<URLError.Code> = [.notConnectedToInternet, .dataNotAllowed, .internationalRoamingOff]
+            return .unchecked(code: code, offline: (error as? URLError).map { offline.contains($0.code) } ?? false)
+        }
+    }
+
+    /// Only the service's own "not found" counts as missing. A Wi-Fi sign-in page or a server error does not.
+    static func answer(_ data: Data, status: Int, _ code: String) -> Finding {
+        guard status == 200 || status == 404, let body = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+        else { return .unchecked(code: code, offline: false) }
+        if let raw = body["product"] as? [String: Any], !raw.isEmpty {
+            return convert(raw, code).map(Finding.product) ?? .missing(code: code, listed: true)
+        }
+        return (body["status"] as? NSNumber)?.intValue == 0 ? .missing(code: code, listed: false) : .unchecked(code: code, offline: false)
     }
 
     private static func convert(_ raw: [String: Any], _ code: String) -> Product? {
@@ -73,7 +86,7 @@ enum OpenFoodFacts {
     }
 
     static func photo(_ p: Product, _ kind: String) -> URL? {
-        guard let revision = p.photos[kind], validCode(p.code) else { return nil }
+        guard p.origin != .shared, let revision = p.photos[kind], validCode(p.code) else { return nil }
         let c = Array(String(repeating: "0", count: max(0, 13 - p.code.count)) + p.code)
         let path = [String(c[0..<3]), String(c[3..<6]), String(c[6..<9]), String(c[9...])].joined(separator: "/")
         return URL(string: "https://images.openfoodfacts.org/images/products/\(path)/\(revision).400.jpg")

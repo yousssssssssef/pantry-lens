@@ -8,6 +8,11 @@ struct LabelDraft: Identifiable {
     var regions: [Region] = []
     var unsure: Set<Nutrient> = []
     var notes: [String] = []
+    /// The ingredients need a careful look.
+    var doubtful = false
+    /// Set when the product is for everyone.
+    var share: Share?
+    enum Share { case add([Side: Data]), change }
 
     init(product: Product) { self.product = product }
     init(result r: PhotoResult, image: UIImage?) {
@@ -42,7 +47,7 @@ struct CheckRow: ToggleStyle {
 
 struct EditorView: View {
     @Environment(Pantry.self) private var pantry
-    @Environment(\.dismiss) private var dismiss
+    @Environment(Community.self) private var community
     @State var draft: LabelDraft
     let done: (Product?) -> Void
     @State private var values: [Nutrient: String] = [:]
@@ -51,8 +56,13 @@ struct EditorView: View {
     @State private var scanning = false
     @State private var deleting = false
     @State private var ready = false
+    @State private var allergens = ""
+    @State private var sending = false
 
-    private var saved: Bool { pantry.isMine(draft.product) }
+    private var shared: Bool { draft.share != nil }
+    private var changing: Bool { if case .change = draft.share { true } else { false } }
+    /// Exists already, so it can be deleted and keeps its barcode.
+    private var saved: Bool { shared ? changing : pantry.isMine(draft.product) }
 
     var body: some View {
         Form {
@@ -64,13 +74,21 @@ struct EditorView: View {
                         Label("Uncertain: \(Nutrient.allCases.filter(draft.unsure.contains).map(\.title).joined(separator: ", ")).", systemImage: "exclamationmark.triangle")
                             .font(.footnote.weight(.semibold)).foregroundStyle(Color.fair)
                     }
-                } footer: { Text("Read from your photo. About one value in five needs a correction, so compare each one with the package.") }
+                } footer: {
+                    Text(shared ? "Read from your photos. Compare each value with the package. Everyone will see what you save."
+                         : "Read from your photo. About one value in five needs a correction, so compare each one with the package.")
+                }
             }
             Section("Product") {
-                TextField("Barcode", text: $draft.product.code).keyboardType(.numberPad).disabled(saved)
+                TextField("Barcode", text: $draft.product.code).keyboardType(.numberPad).disabled(saved || shared)
                 TextField("Product name", text: $draft.product.name)
                 TextField("Brand", text: $draft.product.brand)
                 TextField("Pack size, e.g. 400 g", text: $draft.product.quantity)
+                if shared {
+                    TextField("Category, e.g. yogurts", text: $draft.product.category)
+                    TextField("Serving size, e.g. 30 g", text: $draft.product.serving)
+                    LabeledContent("Bought in", value: countryName(draft.product.country ?? ""))
+                }
             }
             Section {
                 Picker("Label column", selection: $draft.product.basis) {
@@ -88,43 +106,50 @@ struct EditorView: View {
                         Text(n.title).foregroundStyle(draft.unsure.contains(n) ? Color.fair : .ink)
                     }
                 }
-                Button("Read a nutrition label", systemImage: "camera") { scanning = true }
+                if !shared { Button("Read a nutrition label", systemImage: "camera") { scanning = true } }
             } header: { Text("Nutrition") } footer: { Text("Leave missing values empty.") }
             Section("Ingredients") {
                 TextField("As printed on the package", text: $draft.product.ingredients, axis: .vertical).lineLimit(2...8)
+                if draft.doubtful {
+                    Label("Compare the ingredients word by word. Two readers disagree, and allergens depend on them.", systemImage: "exclamationmark.triangle")
+                        .font(.footnote.weight(.semibold)).foregroundStyle(Color.fair)
+                }
+                if shared { TextField("Allergens, e.g. milk, nuts", text: $allergens, axis: .vertical).textInputAutocapitalization(.never) }
             }
             Section {
                 Toggle("I checked the barcode, units and values against this package.", isOn: $checked).toggleStyle(CheckRow())
                 if let error { Text(error).foregroundStyle(Color.bad) }
-                Button("Save product") { save() }.buttonStyle(PrimaryButton()).disabled(!checked).listRowInsets(.init())
+                Button(sending ? "Saving" : changing ? "Save changes" : shared ? "Add for everyone" : "Save product") { save() }.buttonStyle(PrimaryButton()).disabled(!checked || sending).listRowInsets(.init())
                 if saved {
                     Button("Delete product", role: .destructive) { deleting = true }
-                    .confirmationDialog("Delete this product? This cannot be undone.", isPresented: $deleting, titleVisibility: .visible) {
-                        Button("Delete", role: .destructive) { pantry.delete(draft.product); done(nil) }
+                    .confirmationDialog(shared ? "Delete this entry and its photos for everyone? This cannot be undone." : "Delete this product? This cannot be undone.", isPresented: $deleting, titleVisibility: .visible) {
+                        Button("Delete", role: .destructive) {
+                            if shared { send { try await community.delete(draft.product); pantry.forget(draft.product); return nil } }
+                            else { pantry.delete(draft.product); done(nil) }
+                        }
                     }
                 }
             }
         }
         .scrollDismissesKeyboard(.interactively).scrollContentBackground(.hidden).background(Color.paper)
-        .navigationTitle(saved ? "Edit product" : "Check and save")
+        .navigationTitle(saved ? "Edit product" : shared ? "Check the details" : "Check and save")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar { if draft.image != nil && !saved { ToolbarItem(placement: .cancellationAction) { Button("Close") { done(nil) } } } }
-        .fullScreenCover(isPresented: $scanning) {
-            ScannerView(labelOnly: true) { finding, image in
-                scanning = false
-                guard case .label(let r) = finding else { return }
-                draft.apply(r)
-                draft.image = image
-                draft.product.basis = r.reading.basis
-                if draft.product.code.isEmpty, let code = r.barcode { draft.product.code = code }
-                for (n, v) in r.reading.facts { values[n] = plain(v) }
-                checked = false
-            }
+        .toolbar { if draft.image != nil && !saved && !shared { ToolbarItem(placement: .cancellationAction) { Button("Close") { done(nil) } } } }
+        .scanner(isPresented: $scanning, labelOnly: true) { finding, image in
+            scanning = false
+            guard case .label(let r) = finding else { return }
+            draft.apply(r)
+            draft.image = image
+            draft.product.basis = r.reading.basis
+            if draft.product.code.isEmpty, let code = r.barcode { draft.product.code = code }
+            for (n, v) in r.reading.facts { values[n] = plain(v) }
+            checked = false
         }
         .onAppear {
             guard !ready else { return }
             ready = true
             values = draft.product.facts.mapValues(plain)
+            allergens = draft.product.allergens.joined(separator: ", ")
         }
     }
 
@@ -143,11 +168,30 @@ struct EditorView: View {
         }
         p.code = western(p.code)
         if let problem = Self.problem(p) { error = problem; return }
+        if let share = draft.share {
+            p.allergens = allergens.split(whereSeparator: { ",،\n".contains($0) }).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+            let ready = p
+            send {
+                let item = if case .add(let photos) = share { try await community.share(ready, photos: photos, change: false) }
+                    else { try await community.share(ready, change: true) }
+                pantry.remember(item)
+                return item
+            }
+            return
+        }
         // A correction no longer matches the public grade or its warnings.
         if p.origin != .mine { (p.nutriscore, p.nova, p.flags) = ("", nil, []) }
         p.basisInferred = false
         guard pantry.keep(p, photo: draft.image) else { error = "The product could not be saved. Check the free storage."; return }
         done(pantry.mine.first { $0.key == p.key })
+    }
+
+    private func send(_ work: @escaping () async throws -> Product?) {
+        (sending, error) = (true, nil)
+        Task {
+            do { done(try await work()) } catch { self.error = error.localizedDescription }
+            sending = false
+        }
     }
 
     /// The same consistency rules as the Mac app.

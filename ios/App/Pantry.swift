@@ -4,16 +4,7 @@ import SwiftUI
 
 private let log = Logger(subsystem: "PantryLens", category: "reader")
 
-/// What one scan led to.
-enum Finding {
-    case product(Product)
-    case unknown(code: String, note: String)
-    case matches(String, [Product])
-    case label(PhotoResult)
-    case nothing(String)
-}
-
-/// The catalog, the person's own products and their settings. Everything stays on the phone.
+/// The catalog, the person's own products and their settings. These stay on the phone. `community` holds what people share.
 @MainActor @Observable
 final class Pantry {
     private(set) var catalog: Catalog?
@@ -24,6 +15,7 @@ final class Pantry {
     var avoid = UserDefaults.standard.string(forKey: "avoid") ?? "" {
         didSet { UserDefaults.standard.set(avoid, forKey: "avoid") }
     }
+    let community = Community()
     @ObservationIgnored private var readers: PhotoReader?
     private let folder = URL.applicationSupportDirectory.appending(path: "Pantry")
 
@@ -32,6 +24,7 @@ final class Pantry {
         try? FileManager.default.createDirectory(at: folder.appending(path: "photos"), withIntermediateDirectories: true)
         mine = load("mine")
         recent = load("recent")
+        community.open()
         do {
             (rules, catalog) = try await Task.detached(priority: .userInitiated) {
                 guard let words = Bundle.main.url(forResource: "rules", withExtension: "json"),
@@ -48,34 +41,31 @@ final class Pantry {
 
     // MARK: Finding products
 
-    /// Own products first, then the offline catalog, then Open Food Facts.
+    /// Own products first, then those people added, then the offline catalog, then the Mac's newest entries and Open Food Facts.
     func find(_ code: String) async -> Finding {
         let key = Product.key(code)
         if let own = mine.first(where: { $0.key == key }) { return .product(own) }
-        if let known = catalog?.lookup(code) { return .product(known) }
-        do {
-            if let online = try await OpenFoodFacts.product(code) { return .product(online) }
-            return .unknown(code: code, note: "This barcode is not in the public catalog. You can add the product from its label.")
-        } catch {
-            return .unknown(code: code, note: "This barcode is not in the offline catalog, and Open Food Facts could not be reached.")
+        if let shared = community.find(code) { return .product(shared) }
+        if let catalog, let known = await Task.detached(priority: .userInitiated, operation: { catalog.lookup(code) }).value {
+            return .product(known)
         }
+        async let online = OpenFoodFacts.find(code)
+        if await community.refresh(), let shared = community.find(code) { return .product(shared) }
+        return await online
     }
 
     func search(_ text: String) async -> [Product] {
-        let digits = western(text).filter(\.isNumber)
-        if validCode(digits), text.allSatisfy({ $0.isNumber || " -".contains($0) }) {
-            if case .product(let p) = await find(digits) { return [p] }
-            return []
-        }
         let words = normalize(text).split(separator: " ")
         let own = mine.filter { p in
             let name = normalize(p.name + " " + p.brand)
             return !words.isEmpty && words.allSatisfy { name.contains($0) }
         }
-        guard let catalog else { return own }
-        let found = await Task.detached(priority: .userInitiated) { catalog.search(text, completing: true) }.value
         let kept = Set(own.map(\.key))
-        return own + found.filter { !kept.contains($0.key) }
+        let mixed = own + community.search(text).filter { !kept.contains($0.key) }
+        guard let catalog else { return mixed }
+        let found = await Task.detached(priority: .userInitiated) { catalog.search(text, completing: true) }.value
+        let first = Set(mixed.map(\.key))
+        return mixed + found.filter { !first.contains($0.key) }
     }
 
     func alternatives(to p: Product) async -> [Product] {
@@ -94,16 +84,8 @@ final class Pantry {
         }.value
     }
 
-    func interpret(_ r: PhotoResult) async -> Finding {
-        if r.several { return .nothing("Several barcodes are visible. Photograph one product.") }
-        if let code = r.barcode { return await find(code) }
-        if !r.reading.facts.isEmpty { return .label(r) }
-        if r.tiny { return .nothing("The barcode is too small to read safely. Move closer.") }
-        if !r.headline.isEmpty {
-            let found = await search(r.headline)
-            if !found.isEmpty { return .matches(r.headline, Array(found.prefix(6))) }
-        }
-        return .nothing("No barcode or nutrition label was found. Move closer and add light.")
+    func interpret(_ r: PhotoResult?, label: Bool, glimpsed: Bool) async -> Finding {
+        await .about(r, labelOnly: label, glimpsed: glimpsed, find: { await self.find($0) }, search: { await self.search($0) })
     }
 
     // MARK: Saved data
@@ -114,11 +96,14 @@ final class Pantry {
         recent = Array(recent.prefix(12))
         save(recent, "recent")
     }
+    func forget(_ p: Product) { recent.removeAll { $0.key == p.key }; save(recent, "recent") }
     func clearRecent() { recent = []; save(recent, "recent") }
 
     @discardableResult
     func keep(_ product: Product, photo: UIImage?) -> Bool {
         var p = product
+        // The photos of a shared product stay on the Mac.
+        if p.origin == .shared { (p.photos, p.country, p.state, p.revision) = ([:], nil, nil, nil) }
         p.origin = .mine
         p.modified = Int(Date().timeIntervalSince1970)
         if let photo, let data = photo.smaller(900).jpegData(compressionQuality: 0.85) {

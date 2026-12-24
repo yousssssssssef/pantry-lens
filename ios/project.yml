@@ -14,6 +14,13 @@ targets:
       - { path: Resources, buildPhase: resources }
       - { path: ../static/samples/barcode.png, buildPhase: resources }
       - { path: ../static/samples/label.png, buildPhase: resources }
+    info:
+      path: Info.plist
+      properties:
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        # The Mac has its own certificate authority. Community.swift checks it against the paired fingerprint.
+        NSAppTransportSecurity: { NSAllowsLocalNetworking: true }
     settings:
       SWIFT_VERSION: "5.0"
       TARGETED_DEVICE_FAMILY: "1"
@@ -22,7 +29,8 @@ targets:
       ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
       GENERATE_INFOPLIST_FILE: YES
       INFOPLIST_KEY_CFBundleDisplayName: Pantry Lens
-      INFOPLIST_KEY_NSCameraUsageDescription: The camera reads barcodes and nutrition labels. Photos are read on this phone.
+      INFOPLIST_KEY_NSCameraUsageDescription: The camera reads barcodes and nutrition labels. Photos of products you add for everyone go to your Mac.
+      INFOPLIST_KEY_NSLocalNetworkUsageDescription: Pantry Lens connects to your own Mac to share the products that people add.
       INFOPLIST_KEY_UIUserInterfaceStyle: Light
       INFOPLIST_KEY_UILaunchScreen_Generation: YES
       INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait

@@ -12,6 +12,7 @@ import numpy as np
 import onnxruntime as ort
 from rapidfuzz import fuzz, process
 from nutrients import NUTRIENTS, mentions
+from places import codes as country_codes
 from store import Store
 from textnorm import normalize
 from tokenizers import Padding, Tokenizer, Truncation
@@ -108,6 +109,9 @@ def complete(row):
 
 class Index:
     store = None
+    # Entries that people added for everyone. Shared by every view of the index.
+    community = None
+    home = None
 
     def __init__(self, subset=None, store=None):
         self.rows = [
@@ -148,28 +152,58 @@ class Index:
         if store:
             self.store = Store(store, self.encode, normalize)
 
+    def at(self, home):
+        """The same index for a person in one country, whose entries win for shared barcodes."""
+        view = copy(self)
+        view.home = home or None
+        return view
+
     def find(self, identifier):
         """A reviewed or live record wins over the public catalog."""
+        if "@" in identifier:
+            return self.community.find(identifier) if self.community else None
         return self.by_id.get(identifier) or (
             self.store.find(identifier) if self.store else None
         )
 
     def lookup(self, code):
-        return self.codes.get(code.zfill(14)) or (
-            self.store.lookup(code) if self.store else None
-        )
+        """The person's own record, then the community, then public records."""
+        own = self.codes.get(code.zfill(14))
+        if own and not own.get("live"):
+            return own
+        shared = self.community.lookup(code, self.home) if self.community else None
+        return shared or own or (self.store.lookup(code) if self.store else None)
 
     @property
     def count(self):
+        shared = self.community.count if self.community else 0
         if not self.store:
-            return len(self.rows)
-        return self.store.count + sum(
+            return len(self.rows) + shared
+        return shared + self.store.count + sum(
             self.store.lookup(r["barcode"]) is None for r in self.rows
         )
 
     def search(self, q, mode="smart", filters=None, k=10):
-        """Merge reviewed local products with the public catalog."""
+        """Merge own products, community entries and the public catalog."""
         filters = filters or {}
+        only = filters.get("source") == "community"
+        found = [] if only else self._search(q, mode, filters, k)
+        query = normalize(q)
+        chosen = any(v not in (None, "") for v in filters.values())
+        if not self.community or not (query or (chosen and not q.strip())):
+            return found
+        shared = self.community.search(expand(query), filters, self.home, k)
+        own = {r["barcode"].zfill(14) for r in found if r.get("local")}
+        shared = [r for r in shared if r["barcode"].zfill(14) not in own]
+        codes = {r["barcode"].zfill(14) for r in shared}
+        found = [r for r in found if r.get("local") or r["barcode"].zfill(14) not in codes]
+        mine = [r for r in found if r.get("local")]
+        # Community and catalog scores share one scale. The sort keeps each list's own order.
+        public = [r for r in found if not r.get("local")]
+        merged = sorted(shared + public, key=lambda r: -r["score"]) if query else shared + public
+        return (mine + merged)[:k]
+
+    def _search(self, q, mode, filters, k):
         if not self.store:
             return self.rank(q, mode, filters, k)
         query = normalize(q)
@@ -287,6 +321,14 @@ class Index:
                 ):
                     return False
             if f.get("brand") and normalize(f["brand"]) not in normalize(r["brand"]):
+                return False
+            if f.get("category") and normalize(f["category"]) not in normalize(r["category"]):
+                return False
+            if f.get("nutriscore") and f["nutriscore"] != r["nutriscore"]:
+                return False
+            if f.get("country") and f["country"] not in country_codes(
+                ", ".join(r["countries"]).replace("-", " ")
+            ):
                 return False
             if f.get("exclude"):
                 if not r["ingredients"].strip():

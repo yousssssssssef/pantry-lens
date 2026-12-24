@@ -4,6 +4,9 @@ phone.py adds a second HTTPS door for paired phones. Requests through it carry t
 "pantry.remote" mark and need a session. Only the Mac may manage people and phones.
 """
 
+import csv
+import io
+import json
 import os
 from contextlib import asynccontextmanager
 from base64 import b64encode
@@ -12,20 +15,24 @@ from threading import Lock, Thread
 from typing import Annotated, Literal
 
 import zxingcpp
-from fastapi import Depends, FastAPI, HTTPException, Request, Response, UploadFile
+from fastapi import Depends, FastAPI, Form, HTTPException, Request, Response, UploadFile
 from fastapi.middleware.gzip import GZipMiddleware
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 import online
 from catalog import valid
+from community import SORTS, STATES, Community, Entry
 from dialogue import respond
+from extract import read_pack
 from library import Conflict, Label, Library
 from nutrients import LIMITS, NUTRIENTS, levels, named_allergens
 from online import fetch
 from people import OWNER, People
+from places import COUNTRIES
+from places import name as country_name
 from retrieval import ROOT, Index
 from vision import MAX_BYTES, analyze, decode, thumbnail, warm
 
@@ -36,6 +43,8 @@ if catalog.exists():
     base = Index([], catalog)
 else:
     base = Index()
+community = Community(LOCAL / "community")
+base.community = community
 library = Library(os.getenv("PANTRY_DB", LOCAL / "products.sqlite3"), base)
 people = People(LOCAL / "people", library)
 COOKIE = "__Host-lens"
@@ -58,6 +67,7 @@ async def lifespan(_):
     if base.store:
         # Page the vectors and postings into memory before the first query.
         Thread(target=base.search, args=("chocolate milk",), daemon=True).start()
+        Thread(target=base.store.prepare, daemon=True).start()
     yield
 
 
@@ -100,8 +110,9 @@ async def local_only(request: Request, call_next):
     if request.method not in ("GET", "HEAD"):
         if request.headers.get("origin") not in (None, str(request.base_url).rstrip("/")):
             return JSONResponse({"detail": "Use the local app to submit requests."}, 403)
+        several = path == "/api/read" or path.startswith("/api/contributions")
         upload = path in UPLOADS or path.endswith("/photo")
-        limit = MAX_BYTES + 65536 if upload else 65536
+        limit = (3 * MAX_BYTES if several else MAX_BYTES if upload else 0) + 65536
         empty = request.method == "DELETE" and "transfer-encoding" not in request.headers
         size = request.headers.get("content-length", "0" if empty else "")
         if not size.isdigit() or len(size) > 12 or int(size) > limit:
@@ -127,6 +138,17 @@ class Filters(BaseModel):
     max_kcal: float | None = Field(None, ge=0, allow_inf_nan=False)
     brand: str = Field("", max_length=100)
     exclude: str = Field("", max_length=100)
+    category: str = Field("", max_length=60)
+    country: str = ""
+    nutriscore: Literal["", "a", "b", "c", "d", "e"] = ""
+    source: Literal["", "community"] = ""
+
+    @field_validator("country")
+    @classmethod
+    def known(cls, value):
+        if value and value not in COUNTRIES:
+            raise ValueError("Unknown country.")
+        return value
 
 
 class Query(BaseModel):
@@ -135,6 +157,7 @@ class Query(BaseModel):
     mode: Literal["smart", "hybrid", "bm25", "semantic"] = "smart"
     context: list[str] = Field(default_factory=list, max_length=10)
     filters: Filters = Field(default_factory=Filters)
+    home: str = Field("", max_length=2)
 
 
 def present(reply):
@@ -169,19 +192,22 @@ def info(shelf: Mine):
 
 @app.post("/api/query")
 def query(body: Query, shelf: Mine):
-    return present(respond(shelf.active, **body.model_dump()))
+    asked = body.model_dump()
+    return present(respond(shelf.active.at(asked.pop("home")), **asked))
 
 
 @app.get("/api/suggest")
-def suggest(q: str, shelf: Mine):
+def suggest(q: str, shelf: Mine, home: str = ""):
     """Search as you type. Completes the last word from the catalog vocabulary."""
     if len(q) > 100 or len(q.strip()) < 2 or q.strip().isdigit():
         return {"items": []}
     index = shelf.active
+    if home:
+        index = index.at(home)
     text = index.store.complete(q) if index.store else q
     rows = index.search(text, "smart", k=6)
-    keys = ("id", "name", "brand", "quantity", "photos", "nutriscore")
-    return {"items": [{k: r[k] for k in keys} for r in rows]}
+    keys = ("id", "name", "brand", "quantity", "photos", "nutriscore", "barcode", "country")
+    return {"items": [{k: r.get(k) for k in keys} for r in rows]}
 
 
 def upload(reader, file, *args):
@@ -192,9 +218,11 @@ def upload(reader, file, *args):
 
 
 @app.post("/api/scan")
-def scan(shelf: Mine, file: UploadFile, mode: Literal["auto", "label"] = "auto"):
+def scan(
+    shelf: Mine, file: UploadFile, mode: Literal["auto", "label"] = "auto", home: str = ""
+):
     """Read one photo and, in the same round trip, find the product it shows."""
-    index = shelf.active
+    index = shelf.active.at(home)
     result = upload(analyze, file, mode)
     result["product"] = result["matches"] = None
     if result["barcode"] and mode == "auto":
@@ -325,6 +353,275 @@ def remove(code: str, revision: str, shelf: Mine):
     return write(shelf, code, None, revision)
 
 
+# Community ------------------------------------------------------------------
+
+
+@app.get("/api/countries")
+def countries():
+    counts = (base.store.countries if base.store else None) or {}
+    return {"items": [{"code": c, "name": country_name(c), "catalog": counts.get(c, 0)}
+                      for c in sorted(COUNTRIES, key=country_name)]}  # fmt: skip
+
+
+Photo = UploadFile | None
+
+
+def received(front, panel, back):
+    """Raw bytes of each photo that was sent."""
+    out = {}
+    for kind, file in (("front", front), ("panel", panel), ("back", back)):
+        if file is not None and (data := file.file.read(MAX_BYTES + 1)):
+            if len(data) > MAX_BYTES:
+                raise HTTPException(422, "Provide images up to 12 MiB each.")
+            out[kind] = data
+    return out
+
+
+@app.post("/api/read")
+def read(
+    shelf: Mine, front: Photo = None, panel: Photo = None, back: Photo = None, barcode: str = ""
+):
+    """Draft a product from its photos. Saves nothing."""
+    if barcode and not valid(barcode):
+        raise HTTPException(422, "Check the barcode length and check digit.")
+    photos = received(front, panel, back)
+    if not photos:
+        raise HTTPException(422, "Add a photo first.")
+    try:
+        return read_pack(photos, barcode)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
+def contribute(request, entry, front, panel, back, revision=None, key=None):
+    try:
+        label = Entry.model_validate_json(entry)
+    except ValidationError as exc:
+        first = exc.errors()[0]
+        field = f"{first['loc'][0]}: " if first["loc"] else ""
+        raise HTTPException(422, field + first["msg"].removeprefix("Value error, ")) from exc
+    if key and key != (label.barcode.zfill(14), label.country):
+        raise HTTPException(409, "You cannot change the barcode or country of a saved entry.")
+    public = base.codes.get(label.barcode.zfill(14)) or (
+        base.store and base.store.lookup(label.barcode)
+    )
+    if revision is None and public:
+        raise HTTPException(409, "This barcode is already in the public catalog.")
+    person = request.state.person
+    try:
+        # Large enough to compare the printed table with the values later.
+        photos = {k: thumbnail(v, 1600) for k, v in received(front, panel, back).items()}
+        if revision is None and not {"front", "panel"} <= photos.keys():
+            raise ValueError("Add a photo of the front and one of the nutrition table.")
+        item = community.save(label, person, photos, revision, person["id"] == OWNER)
+        return {"item": item, "visible": bool(community.find(item["id"]))}
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    except Conflict as exc:
+        raise HTTPException(409, str(exc)) from exc
+    except PermissionError as exc:
+        raise HTTPException(403, str(exc)) from exc
+
+
+@app.get("/api/contributions")
+def contributions(request: Request):
+    return {"items": community.mine(request.state.person["id"])}
+
+
+@app.get("/api/shared")
+def shared():
+    """Every entry that people may see. The iPhone app keeps a copy for use outside the home."""
+    return {"items": community.shared()}
+
+
+@app.post("/api/contributions", status_code=201)
+def add_entry(
+    request: Request, entry: Annotated[str, Form(max_length=30000)],
+    front: Photo = None, panel: Photo = None, back: Photo = None,
+):  # fmt: skip
+    return contribute(request, entry, front, panel, back)
+
+
+@app.put("/api/contributions/{code}/{country}")
+def change_entry(
+    code: str, country: str, revision: str, request: Request,
+    entry: Annotated[str, Form(max_length=30000)],
+    front: Photo = None, panel: Photo = None, back: Photo = None,
+):  # fmt: skip
+    return contribute(request, entry, front, panel, back, revision, (code.zfill(14), country))
+
+
+@app.delete("/api/contributions/{code}/{country}")
+def remove_entry(code: str, country: str, revision: str, request: Request):
+    person = request.state.person
+    try:
+        community.delete(code, country, person, revision, person["id"] == OWNER)
+    except Conflict as exc:
+        raise HTTPException(409, str(exc)) from exc
+    except PermissionError as exc:
+        raise HTTPException(403, str(exc)) from exc
+    return {"removed": True}
+
+
+@app.get("/api/contributions/{code}/{country}/photo/{kind}")
+def entry_photo(code: str, country: str, kind: KINDS, request: Request):
+    row = community.get(code, country, private=True) if valid(code) else None
+    person = request.state.person["id"]
+    public = row and community.find(f"{code}@{country}")
+    if not row or not (public or person in (OWNER, row["person"])):
+        raise HTTPException(404, "No photo.")
+    path = community.photo(code.zfill(14), country, kind)
+    if not path.exists():
+        raise HTTPException(404, "No photo.")
+    return FileResponse(path, media_type="image/jpeg", headers={"Cache-Control": "private, no-cache"})
+
+
+def owner_only(request: Request):
+    if request.state.person["id"] != OWNER:
+        raise HTTPException(403, "Only the owner can open this.")
+    return request.state.person
+
+
+Owner = Annotated[dict, Depends(owner_only)]
+
+
+@app.get("/admin")
+def admin(owner: Owner):
+    return FileResponse(ROOT / "static/admin.html")
+
+
+@app.get("/api/admin/summary")
+def summary(owner: Owner):
+    data = community.summary()
+    counts = (base.store.countries if base.store else None) or {}
+    added = {r["country"]: r for r in data["countries"]}
+    empty = {"entries": 0, "new": 0, "approved": 0, "hidden": 0}
+    data["countries"] = [
+        {**empty, **added.get(c, {}), "country": c, "name": country_name(c), "catalog": counts.get(c, 0)}
+        for c in COUNTRIES
+        if c in added or counts.get(c)
+    ]
+    data["catalog"] = base.store.count if base.store else len(base.rows)
+    data["counting"] = bool(base.store) and base.store.countries is None
+    return data
+
+
+class Listing(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    country: str = Field("", max_length=2)
+    state: Literal["", *STATES] = ""
+    person: str = Field("", max_length=40)
+    category: str = Field("", max_length=60)
+    text: str = Field("", max_length=100)
+    issue: Literal["", "flags", "ingredients", "nutrition"] = ""
+    sort: Literal[*SORTS] = "newest"
+
+
+@app.post("/api/admin/entries")
+def entries(body: Listing, owner: Owner, offset: int = 0, limit: int = 50):
+    return community.listing(
+        **body.model_dump(), offset=max(0, offset), limit=min(max(1, limit), 200)
+    )
+
+
+class Browse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    text: str = Field("", max_length=100)
+    filters: Filters = Field(default_factory=Filters)
+    after: int = Field(0, ge=0)
+
+
+@app.post("/api/admin/catalog")
+def browse(body: Browse, owner: Owner):
+    """Page through the public catalog in popularity order."""
+    if not base.store:
+        return {"items": [], "next": None}
+    return base.store.browse(body.text, body.filters.model_dump(), body.after)
+
+
+@app.get("/api/admin/entries/{code}/{country}")
+def entry_history(code: str, country: str, owner: Owner):
+    row = community.get(code, country, private=True)
+    if not row:
+        raise HTTPException(404, "This entry no longer exists.")
+    return {"item": row, "history": community.history(code, country)}
+
+
+class Decision(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    state: Literal["approved", "hidden"]
+    revision: str = Field(max_length=40)
+
+
+@app.post("/api/admin/entries/{code}/{country}/state")
+def decide(code: str, country: str, body: Decision, owner: Owner):
+    try:
+        return {"item": community.decide(code, country, body.state, owner, body.revision)}
+    except Conflict as exc:
+        raise HTTPException(409, str(exc)) from exc
+
+
+class Settings(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    hold: bool
+
+
+@app.put("/api/admin/settings")
+def settings(body: Settings, owner: Owner):
+    community.hold = body.hold
+    return {"hold": community.hold}
+
+
+COLUMNS = ("barcode", "country", "community", "name", "brand", "quantity", "category", "basis",
+           *NUTRIENTS, "serving", "ingredients", "allergens", "contributor", "created", "updated")  # fmt: skip
+
+
+def cell(value):
+    """A spreadsheet must not run text that a contributor typed as a formula."""
+    if isinstance(value, list):
+        value = ", ".join(value)
+    return "'" + value if isinstance(value, str) and value[:1] in "=+-@\t\r" and value else value
+
+
+@app.get("/api/admin/export")
+def export(
+    owner: Owner, kind: Literal["csv", "json"] = "csv", country: str = "",
+    state: Literal["", *STATES] = "",
+):  # fmt: skip
+    if country and country not in COUNTRIES:
+        raise HTTPException(422, "Unknown country.")
+
+    def pages():
+        offset = 0
+        while items := community.listing(
+            country=country, state=state, sort="oldest", offset=offset, limit=500
+        )["items"]:
+            yield from items
+            offset += len(items)
+
+    def lines():
+        if kind == "json":
+            for row in pages():
+                yield json.dumps(row, ensure_ascii=False) + "\n"
+            return
+        buffer = io.StringIO()
+        writer = csv.writer(buffer)
+        writer.writerow(COLUMNS)
+        for row in pages():
+            row["updated"] = row["modified"]
+            writer.writerow([cell(row.get(k)) for k in COLUMNS])
+            yield buffer.getvalue()
+            buffer.seek(0)
+            buffer.truncate()
+        yield buffer.getvalue()
+
+    name = f"pantry-lens-{country or 'all'}.{'jsonl' if kind == 'json' else 'csv'}"
+    return StreamingResponse(
+        lines(), media_type="application/x-ndjson" if kind == "json" else "text/csv; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{name}"'},
+    )  # fmt: skip
+
+
 class Join(BaseModel):
     model_config = ConfigDict(extra="forbid")
     token: str = Field(min_length=20, max_length=100)
@@ -412,11 +709,13 @@ def invite(person: str, phone: Phone):
     except KeyError as exc:
         raise HTTPException(404, "This person is not in the list.") from exc
     # The token sits after "#", so a browser never sends it as part of an address.
-    url = f"{phone['url']}/#join={token}"
+    # The fingerprint lets the iPhone app recognise this Mac.
+    secret = f"#join={token}&ca={phone['fingerprint']}"
+    url = f"{phone['url']}/{secret}"
     svg = zxingcpp.create_barcode(url, zxingcpp.BarcodeFormat.QRCode).to_svg()
     return {
         "url": url,
-        "fallback": f"{phone['address']}/#join={token}",
+        "fallback": f"{phone['address']}/{secret}",
         "expires": expires,
         "qr": "data:image/svg+xml;base64," + b64encode(svg.encode()).decode(),
     }

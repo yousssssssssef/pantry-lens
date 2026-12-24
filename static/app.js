@@ -1,6 +1,6 @@
 'use strict';
 // A connection link carries a one-use token. Take it out of the address and history at once.
-let joining = location.hash.startsWith('#join=') ? location.hash.slice(6) : '';
+let joining = location.hash.startsWith('#join=') ? location.hash.slice(6).split('&')[0] : '';
 if (joining) history.replaceState(null, '', location.pathname);
 const $ = (id) => document.getElementById(id);
 const esc = (v) =>
@@ -15,7 +15,7 @@ const show = (id, html) => {
   $(id).hidden = !html;
 };
 const icon = (name) => `<svg><use href="#${name}" /></svg>`;
-const fields = [...document.querySelectorAll('.fields input')];
+const fields = [...document.querySelectorAll('.fields input, .fields select')];
 const pins = new Map(),
   products = new Map();
 const MACRO = {
@@ -53,6 +53,8 @@ async function request(path, options) {
   return data;
 }
 const session = request('session').catch(() => null);
+let owner = false;
+session.then((s) => (owner = !!s?.owner));
 function refreshCount() {
   return session
     .then(async (s) => {
@@ -139,7 +141,10 @@ function facts(p) {
     '</div>'
   );
 }
-const photoURL = (p, kind) => `/api/photo/${encodeURIComponent(p.barcode)}/${kind}`;
+const photoURL = (p, kind) =>
+  p.country
+    ? `/api/contributions/${encodeURIComponent(p.barcode)}/${p.country}/photo/${kind}`
+    : `/api/photo/${encodeURIComponent(p.barcode)}/${kind}`;
 const picture = (p, kind = 'front') =>
   p.photos?.[kind]
     ? `<img loading="lazy" src="${photoURL(p, kind)}" alt="">`
@@ -155,7 +160,7 @@ function card(p) {
   products.set(p.id, p);
   return `<article class="item">
     <button class="open" data-id="${esc(p.id)}"><span class="thumb">${picture(p)}</span>
-      <span class="what"><b dir="auto">${esc(p.name)}</b><small dir="auto">${subtitle(p)}${p.local ? ' · My products' : p.generic ? ' · Generic food' : ''}</small>
+      <span class="what"><b dir="auto">${esc(p.name)}</b><small dir="auto">${subtitle(p)}${p.local ? ' · My products' : p.generic ? ' · Generic food' : p.community ? ' · Added in ' + esc(p.countries[0]) : ''}</small>
       <span class="mini">${['kcal', 'sugar', 'protein', 'fat', 'salt']
         .filter((k) => p[k] != null)
         .map((k) => `<span>${amount(p[k], MACRO[k][1])}${k === 'kcal' ? '' : ' ' + MACRO[k][0].toLowerCase().replace('total ', '')}</span>`)
@@ -211,9 +216,11 @@ function detail(p) {
   return `<article class="product">
     <div class="gallery"><div class="stage" id="stage">${picture(p, shots[0])}</div>
       ${shots.length > 1 ? `<div class="thumbs">${shots.map((k, i) => `<button data-shot="${k}" aria-pressed="${!i}"><img src="${photoURL(p, k)}" alt="">${label[k]}</button>`).join('')}</div>` : ''}
-      ${shots.length ? `<small>${Object.values(p.photos).includes('own') ? 'Includes your own photos' : 'Photos by Open Food Facts contributors, CC BY-SA 3.0'}</small>` : '<small>No photo is recorded for this product.</small>'}</div>
+      ${shots.length ? `<small>${Object.values(p.photos).includes('own') ? (p.community ? 'Photos by the person who added this product' : 'Includes your own photos') : 'Photos by Open Food Facts contributors, CC BY-SA 3.0'}</small>` : '<small>No photo is recorded for this product.</small>'}</div>
     <div class="sheet"><h2 dir="auto">${esc(p.name)}</h2>
       <p class="by" dir="auto">${subtitle(p)}${p.barcode ? `<span>${esc(p.barcode)}</span>` : ''}</p>
+      ${p.community === 'new' ? `<p class="alert soft">${icon('warn')}<span>Added by a person in ${esc(p.countries[0])} and not checked yet. Compare it with the package.</span></p>` : ''}
+      ${p.elsewhere?.length ? `<div class="actions elsewhere"><small>${esc(p.countries[0])}. Other countries:</small>${p.elsewhere.map((c) => `<button data-id="${esc(p.barcode + '@' + c.country)}">${esc(c.name)}</button>`).join('')}</div>` : ''}
       ${warnings(p)}
       ${p.nutriscore ? `<div class="score" role="img" aria-label="Nutri-Score ${esc(p.nutriscore.toUpperCase())}">${[...'abcde'].map((g) => `<span class="grade ${g}${g === p.nutriscore ? ' on' : ''}">${g.toUpperCase()}</span>`).join('')}<small>Nutri-Score</small></div>` : ''}
       ${p.nova ? `<p class="nova">${NOVA[p.nova]} <small>NOVA ${p.nova}</small></p>` : ''}
@@ -221,11 +228,11 @@ function detail(p) {
       <label class="portion">Your portion<input id="portion" type="range" min="5" max="${Math.max(500, size)}" step="5" value="${size}" aria-label="Portion size"><output>${+size} ${p.basis.slice(3)}</output></label>
       ${notes.length ? `<p class="alert soft">${icon('warn')}<span>${esc(notes.join('. '))}.</span></p>` : ''}
       <div class="actions">${pinButton(p)}
-        ${p.local ? `<button data-edit="${esc(p.id)}">${icon('pen')}Edit</button>` : p.barcode ? `<button data-import="${esc(p.id)}">${icon('pen')}${p.live ? 'Review and save' : 'Correct this record'}</button>` : ''}</div>
+        ${p.community ? (owner ? `<button data-amend="${esc(p.id)}">${icon('pen')}Edit</button>` : '') : p.local ? `<button data-edit="${esc(p.id)}">${icon('pen')}Edit</button>` : p.barcode ? `<button data-import="${esc(p.id)}">${icon('pen')}${p.live ? 'Review and save' : 'Correct this record'}</button>` : ''}</div>
     </div>
     <div class="more"><h3>Ingredients</h3><p dir="auto">${esc(p.ingredients || 'No ingredients are recorded.')}</p>
       <dl>${allergens(p)}${words('May contain', p.traces)}${words('Additives', p.additives)}${words('Labels', p.labels)}${words('Sold in', p.countries)}<dt>Category</dt><dd>${esc(p.category)}</dd>${p.basis_inferred ? `<dt>Unit</dt><dd>Per ${esc(p.basis)}, inferred from the pack size</dd>` : ''}
-      <dt>Source</dt><dd>${p.local ? 'My products' : /^https:/.test(p.source) ? `<a href="${esc(p.source)}" target="_blank" rel="noopener noreferrer">${p.generic ? 'USDA FoodData Central' : 'Open Food Facts'}</a>` : 'Local sample'}${when ? `, updated ${esc(when.toLocaleDateString('en', { year: 'numeric', month: 'short', day: 'numeric' }))}` : ''}</dd></dl></div>
+      <dt>Source</dt><dd>${p.community ? `Added by a person in ${esc(p.countries[0])}, ${p.community === 'approved' ? 'checked' : 'not checked yet'}` : p.local ? 'My products' : /^https:/.test(p.source) ? `<a href="${esc(p.source)}" target="_blank" rel="noopener noreferrer">${p.generic ? 'USDA FoodData Central' : 'Open Food Facts'}</a>` : 'Local sample'}${when ? `, updated ${esc(when.toLocaleDateString('en', { year: 'numeric', month: 'short', day: 'numeric' }))}` : ''}</dd></dl></div>
   </article>`;
 }
 document.addEventListener('input', (e) => {
@@ -238,7 +245,7 @@ document.addEventListener('input', (e) => {
 document.addEventListener(
   'error',
   (e) => {
-    if (e.target.matches?.('img[src^="/api/photo"]')) {
+    if (e.target.matches?.('img[src^="/api/"]')) {
       const blank = document.createElement('span');
       blank.className = 'blank';
       blank.innerHTML = icon('box');
@@ -377,7 +384,7 @@ async function run(query, { ctx = context, keepRoute = false } = {}) {
     request('query', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ q, mode, context: lab ? [] : ctx, filters }),
+      body: JSON.stringify({ q, mode, context: lab ? [] : ctx, filters, home: store('lens.country') || '' }),
     });
   scanData = null;
   show('scan', '');
@@ -418,7 +425,7 @@ function render(pages, { q, direct, keepRoute, note = '' }) {
       ? `<div class="ask">${CHIPS.map((a) => `<button data-query="${a}">${a}</button>`).join('')}</div>`
       : '';
   const missing = data.missing_code
-    ? `<div class="actions"><button class="primary" data-live="${esc(data.missing_code)}">Look up online</button><button data-add="${esc(data.missing_code)}">${icon('plus')}Add it from the label</button></div><small>Online lookup sends only the barcode to Open Food Facts.</small>`
+    ? `<div class="actions"><button class="primary" data-contribute="${esc(data.missing_code)}">${icon('camera')}Add it with photos</button><button data-live="${esc(data.missing_code)}">Look up online</button><button data-add="${esc(data.missing_code)}">Save it only for me</button></div><small>Online lookup sends only the barcode to Open Food Facts.</small>`
     : '';
   if (data.note) note = `<p class="alert soft">${icon('warn')}<span>${esc(data.note)}</span></p>`;
   let body;
@@ -503,7 +510,7 @@ $('q').oninput = () => {
   clearTimeout(typing);
   const mine = (typing = setTimeout(async () => {
     try {
-      const { items } = await request('suggest?q=' + encodeURIComponent(text));
+      const { items } = await request('suggest?q=' + encodeURIComponent(text) + '&home=' + (store('lens.country') || ''));
       if (typing !== mine || $('q').value !== text || document.activeElement !== $('q')) return;
       choice = -1;
       show(
@@ -511,7 +518,7 @@ $('q').oninput = () => {
         items
           .map(
             (p, i) =>
-              `<div role="option" id="s${i}" aria-selected="false" data-id="${esc(p.id)}"><span class="thumb">${p.photos.front ? `<img src="/api/photo/${esc(p.id)}/front" alt="">` : `<span class="blank">${icon('box')}</span>`}</span><span class="what"><b dir="auto">${esc(p.name)}</b><small dir="auto">${[p.brand, p.quantity].filter(Boolean).map(esc).join(' · ')}</small></span>${grade(p)}</div>`,
+              `<div role="option" id="s${i}" aria-selected="false" data-id="${esc(p.id)}"><span class="thumb">${p.photos.front ? `<img src="${photoURL(p, 'front')}" alt="">` : `<span class="blank">${icon('box')}</span>`}</span><span class="what"><b dir="auto">${esc(p.name)}</b><small dir="auto">${[p.brand, p.quantity].filter(Boolean).map(esc).join(' · ')}</small></span>${grade(p)}</div>`,
           )
           .join(''),
       );

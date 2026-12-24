@@ -12,8 +12,10 @@ struct Product: Codable, Identifiable, Hashable {
     var photos: [String: String] = [:]
     var flags: [String] = [], modified = 0
     var origin = Origin.catalog
+    /// Only for products that people added. Optional, so that files saved by earlier versions stay readable.
+    var country: String?, state: String?, revision: String?, aliases: [String]?
 
-    enum Origin: String, Codable { case catalog, generic, online, mine }
+    enum Origin: String, Codable { case catalog, generic, online, mine, shared }
     var id: String { code }
     var subtitle: String { [brand, quantity].filter { !$0.isEmpty }.joined(separator: " · ") }
     /// Compares equal for the same barcode with and without leading zeros.

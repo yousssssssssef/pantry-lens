@@ -63,6 +63,7 @@
         <button id="libraryBtn">
           <svg><use href="#box" /></svg>My products
         </button>
+        <a href="/admin" class="link" id="adminLink" hidden>All data</a>
         <button id="phonesBtn" hidden>
           <svg><use href="#phone" /></svg>Phones
         </button>
@@ -135,7 +136,35 @@
                 /></label>
                 <label>Brand<input name="brand" maxlength="100" dir="auto" /></label>
                 <label>Exclude ingredient<input name="exclude" maxlength="100" dir="auto" /></label>
+                <label>Category<input name="category" maxlength="60" placeholder="e.g. yogurts" /></label>
+                <label
+                  >Sold in<select name="country" data-countries="filter">
+                    <option value="">Any country</option>
+                  </select></label
+                >
+                <label
+                  >Nutri-Score<select name="nutriscore">
+                    <option value="">Any</option>
+                    <option value="a">A</option>
+                    <option value="b">B</option>
+                    <option value="c">C</option>
+                    <option value="d">D</option>
+                    <option value="e">E</option>
+                  </select></label
+                >
+                <label
+                  >Records<select name="source">
+                    <option value="">All products</option>
+                    <option value="community">Added by people here</option>
+                  </select></label
+                >
               </div>
+              <label class="watch"
+                >Your country<select data-countries="home">
+                  <option value="">Not set</option>
+                </select></label
+              >
+              <small>When a product has entries from several countries, yours opens first.</small>
               <label class="watch"
                 >Warn me about<input
                   id="avoid"
@@ -171,7 +200,7 @@
         <div id="recent" hidden></div>
         <div class="row shelf">
           <h2>Start with a food</h2>
-          <button data-add="">
+          <button data-contribute="">
             <svg><use href="#plus" /></svg>Add product
           </button>
         </div>
@@ -252,13 +281,45 @@
         ><button id="leave" hidden>Disconnect phone</button>
       </div>
       <div id="mine"></div>
+      <div id="given" hidden></div>
+    </dialog>
+    <dialog id="contribute" aria-labelledby="addtitle">
+      <div class="row">
+        <h2 id="addtitle">Add a product for everyone</h2>
+        <button data-close aria-label="Close"><svg><use href="#close" /></svg></button>
+      </div>
+      <p>Take a photo of the front and of the nutrition facts. The rest is filled in for you to check.</p>
+      <form id="addForm">
+        <fieldset id="addFields">
+          <div class="pair">
+            <label
+              >Barcode<input id="addCode" inputmode="numeric" maxlength="18" required autocomplete="off"
+            /></label>
+            <label
+              >Bought in<select id="addCountry" data-countries="home" required>
+                <option value="">Choose a country</option>
+              </select></label
+            >
+          </div>
+          <div id="views"></div>
+          <p id="addNote" role="status"></p>
+          <div class="actions">
+            <button class="primary" id="readPack" disabled>Read the photos</button
+            ><button type="button" id="skipBack" hidden>Continue without ingredients</button>
+          </div>
+          <small
+            >The photos and the product become visible to everyone who uses this Pantry Lens. Keep
+            people and private papers out of the pictures.</small
+          >
+        </fieldset>
+      </form>
     </dialog>
     <dialog id="editor" aria-labelledby="edtitle">
       <div class="row">
         <h2 id="edtitle">Add a product</h2>
         <button data-close aria-label="Close editor"><svg><use href="#close" /></svg></button>
       </div>
-      <p>Use one package. Check its barcode and nutrition column before saving.</p>
+      <p id="ednote"></p>
       <form id="entry">
         <div class="pair">
           <label
@@ -281,6 +342,15 @@
               maxlength="60"
               dir="auto"
           /></label>
+        </div>
+        <div class="pair" id="sharedFields" hidden>
+          <label
+            >Bought in<select name="country" data-countries="entry">
+              <option value="">Choose a country</option>
+            </select></label
+          >
+          <label
+            >Serving size<input name="serving" placeholder="e.g. 30 g" maxlength="40" /></label>
         </div>
         <datalist id="categories"></datalist>
         <div id="packs"></div>
@@ -377,6 +447,7 @@
     <div id="toast" role="status" hidden></div>
     <script defer src="/static/scanner.js"></script>
     <script defer src="/static/phones.js"></script>
+    <script defer src="/static/contribute.js"></script>
     <footer>
       <span>Check the package for current nutrition and allergen information.</span
       ><span id="credit">Local food index</span>
