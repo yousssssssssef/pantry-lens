@@ -43,6 +43,7 @@ Requirements: Python 3.11 and the Swift compiler from Apple's command line tools
 
 - [Master's thesis (PDF)](docs/Pantry%20Lens%20-%20Thesis.pdf) with design, experiments, limits and the path to production. [HTML source](docs/thesis.html).
 - [Phone access](docs/phone-access.md): setup, what is protected and what is not.
+- [iPhone app](docs/ios-app.md): a native app that works without the Mac.
 - [Using the app](docs/interface.md), [data and licenses](docs/data.md), [reading photos](docs/vision.md) and [field study protocol](docs/field-study.md).
 - Version 2 material: [pipeline](docs/pipeline.md) and [six-page study](Pantry%20Lens%20-%20IR%20Study.pdf).
 
@@ -58,6 +59,7 @@ Requirements: Python 3.11 and the Swift compiler from Apple's command line tools
 | `phone.py`, `people.py` | HTTPS door for phones, people, codes and sessions |
 | `library.py`, `online.py` | Saved products, live lookup and photo proxy |
 | `static/` | Interface |
+| `ios/`, `build_mobile.py` | iPhone app and its offline catalog |
 
 ## Tests and experiments
 

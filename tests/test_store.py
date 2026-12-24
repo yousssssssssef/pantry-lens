@@ -163,6 +163,11 @@ def test_full_catalog():
         ("دقيق القمح، سكر، حليب", ["gluten", "milk"]),
         ("peanut butter, salt", ["peanuts"]),
         ("", []),
+        ("jaune d'ŒUF¹, sucre", ["eggs"]),
+        ("MILK², salt", ["milk"]),
+        ("Standardisierte Vollmilch, Milcheiweiss", ["milk"]),
+        ("Hühnereiweißpulver", ["eggs"]),
+        ("Zucker, Eiweiss", ["eggs"]),
     ],
 )
 def test_allergens_named_in_the_text(text, expected):

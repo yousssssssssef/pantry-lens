@@ -1,0 +1,163 @@
+{
+ "allergens": {
+  "celery": "(?<!\\w)(?:[وبل]?ال)?(?:celery|celeriac|céleri|sellerie\\w*|apio|sedano|كرفس)(?!\\w)",
+  "crustaceans": "(?<!\\w)(?:[وبل]?ال)?(?:crustaceans?|shrimps?|prawns?|crab|lobster|crevettes?|garnelen|gambas|جمبري|روبيان)(?!\\w)",
+  "eggs": "(?<!\\w)(?:[وبل]?ال)?(?:eggs?|egg\\w+|œufs?|oeufs?|\\w*eigelb|(?!\\w*(?:milch|molke|soja|weizen|erbsen|lupinen|pflanzen|reis|hafer|fisch)\\w*eiwei)\\w*eiwei(?:ß|ss)\\w*|vollei\\w*|eier|huevos?|uov[oa]|بيض)(?!\\w)",
+  "fish": "(?<!\\w)(?:[وبل]?ال)?(?:fish|salmon|tuna|cod|anchov(?:y|ies)|poissons?|saumon|thon|fisch\\w*|pescado|pesce|سمك|تونة)(?!\\w)",
+  "gluten": "(?<!\\w)(?:[وبل]?ال)?(?:wheat|gluten|barley|rye|oats?|spelt|blé|froment|orge|seigle|avoine|weizen\\w*|gerste\\w*|roggen\\w*|hafer\\w*|dinkel\\w*|trigo|cebada|avena|frumento|grano|orzo|قمح|شعير|جلوتين)(?!\\w)",
+  "lupin": "(?<!\\w)(?:[وبل]?ال)?(?:lupins?|lupine\\w*|ترمس)(?!\\w)",
+  "milk": "(?<!\\w)(?:[وبل]?ال)?(?:milk|whey|lactose|butter|cream|cheese|casein\\w*|lait|lactosérum|beurre|crème|fromage|\\w*milch\\w*|molke\\w*|laktose|sahne|leche|suero de leche|nata|latte|siero di latte|burro|حليب|لبن|لاكتوز)(?!\\w)",
+  "molluscs": "(?<!\\w)(?:[وبل]?ال)?(?:molluscs?|mussels?|oysters?|squid|clams?|moules|calamars?|muscheln)(?!\\w)",
+  "mustard": "(?<!\\w)(?:[وبل]?ال)?(?:mustard|moutarde|senf\\w*|mostaza|senape|خردل)(?!\\w)",
+  "nuts": "(?<!\\w)(?:[وبل]?ال)?(?:nuts?|hazelnuts?|almonds?|walnuts?|cashews?|pistachios?|pecans?|macadamias?|noisettes?|amandes?|noix(?! de coco)|haselnüsse|haselnuss\\w*|mandeln?|walnüsse|avellanas?|almendras?|nueces|nocciol[ae]|mandorl[ae]|بندق|لوز|كاجو|فستق|جوز(?! الهند))(?!\\w)",
+  "peanuts": "(?<!\\w)(?:[وبل]?ال)?(?:peanuts?|groundnuts?|arachides?|cacahu[eè]tes?|cacahuetes?|erdn[uü]ss\\w*|فول سوداني)(?!\\w)",
+  "sesame": "(?<!\\w)(?:[وبل]?ال)?(?:sesame|tahini|sésame|sesam\\w*|sésamo|sesamo|سمسم|طحينة)(?!\\w)",
+  "soybeans": "(?<!\\w)(?:[وبل]?ال)?(?:soya?|soybeans?|soja\\w*|soia|صويا)(?!\\w)",
+  "sulphites": "(?<!\\w)(?:[وبل]?ال)?(?:sul(?:ph|f)ites?|metabisul(?:ph|f)ites?|sulfiti|sulfitos?|e22[0-8])(?!\\w)"
+ },
+ "expansions": {
+  "cocoa spread": "chocolate spread",
+  "crisps": "chips",
+  "porridge": "oats",
+  "soda": "soft drink",
+  "yoghurt": "yogurt",
+  "ارز": "rice",
+  "ايس كريم": "ice cream",
+  "برتقال": "orange",
+  "بروتين": "protein",
+  "بسكويت": "biscuits",
+  "بطاطس": "potato",
+  "بلح": "dates",
+  "بيبسي": "pepsi",
+  "بيض": "egg",
+  "تفاح": "apple",
+  "تمر": "dates",
+  "تونه": "tuna",
+  "جبنه": "cheese",
+  "حبوب الافطار": "breakfast cereal",
+  "حلاوه": "halva",
+  "حليب": "milk",
+  "حمص": "hummus",
+  "خبز": "bread",
+  "دجاج": "chicken",
+  "رز": "rice",
+  "زبادي": "yogurt",
+  "زبده": "butter",
+  "زبده الفول السوداني": "peanut butter",
+  "زبده فول سوداني": "peanut butter",
+  "زيت": "oil",
+  "زيت زيتون": "olive oil",
+  "سكر": "sugar",
+  "سمك": "fish",
+  "شاي": "tea",
+  "شكولاته": "chocolate",
+  "شوفان": "oats",
+  "شوكولاته": "chocolate",
+  "شيبسي": "chips",
+  "طحينه": "tahini",
+  "طماطم": "tomato",
+  "عدس": "lentils",
+  "عسل": "honey",
+  "عصير": "juice",
+  "عيش": "bread",
+  "فراخ": "chicken",
+  "فول": "fava beans",
+  "قشطه": "cream",
+  "قهوه": "coffee",
+  "كاتشب": "ketchup",
+  "كورن فليكس": "corn flakes",
+  "كوكاكولا": "coca cola",
+  "كولا": "cola",
+  "لبن": "milk",
+  "لحم": "beef",
+  "ماء": "water",
+  "مانجو": "mango",
+  "مايونيز": "mayonnaise",
+  "مربي": "jam",
+  "مسترده": "mustard",
+  "معكرونه": "pasta",
+  "مكرونه": "pasta",
+  "ملح": "salt",
+  "موز": "banana",
+  "مياه": "water",
+  "نوتيلا": "nutella",
+  "نوتيلاا": "nutella"
+ },
+ "hundred": "(?<![\\d.,])100\\s*(grams?|gramm|grammes?|g|gr|gm|mll?|г|мл|جم|جرام|غ|غم|غرام|مل|مليلتر)(?![a-z])",
+ "innocent": "\\b(?:cocoa|shea|peanut|cacao|almond|cashew|nut|body) butter\\b|\\b(?:coconut|almond|oat|soya?|rice) (?:milk|cream)\\b|\\bcream of tartar\\b|\\bbeurre de cacao\\b|\\blait de coco\\b|\\bburro di cacao\\b|\\bbutternut\\b|\\bnutmeg\\b|\\bwater chestnuts?\\b|\\bbuckwheat\\b|\\b(?:gluten|milk|lactose|dairy|nut|egg|soya?)[- ]free\\b",
+ "lexicon": {
+  "carbs": "въглехидр|углевод|вуглевод|carbohydr|\\bcarbs?\\b|glucides|kohle[nm]?hydrat|carboidrati|\\bcarbohidratos\\b|hidratos de|\\bhidratos\\b|koolhydra|kolhydrat|kulhydrat|karbohydrat|weglowodan|węglowodan|hiilihydra|sacharid|szenhidrat|glucide\\b|كربوهيدرات|كاربوهيدرات|نشويات",
+  "energy": "енерг|энерг|ккал|energ|calorie|calorias|\\bbrennwert|\\bkcal\\b|\\bkj\\b|طاقه|سعر",
+  "fat": "мазнин|\\bжир|\\bfats?\\b|matieres? grasses|lipides?|\\bfett\\b|\\bgrassi\\b|\\bgrasas?\\b|\\bvet(?:ten)?\\b|\\blipidos\\b|\\bgorduras?\\b|tłuszcz|tluszcz|\\brasva|\\bfedt\\b|\\btuky?\\b|\\bzsir|\\bgrasimi\\b|دهون|دهن|دسم",
+  "fiber": "фибри|влакнин|клетчат|пищевые волокна|\\bfib(?:re|er)s?\\b|ballaststoff|\\bfibr[ae]s?\\b|\\bvezels?\\b|błonnik|blonnik|kuitu|\\bfiber\\b|vlaknina|\\bfibre\\b|الياف|اليف",
+  "protein": "белтъ|белтьц|\\bбелк|\\bбілк|protei|eiwei|\\beiwit|białko|bialko|bilkoviny|feherje|بروتين",
+  "salt": "\\bсол\\b|\\bсоль\\b|\\bсіль\\b|\\bsalt\\b|\\bsel\\b|\\bsalz\\b|\\bsale\\b|\\bsal\\b|\\bzout\\b|\\bsol\\b|\\bsuola|\\bsare\\b|\\bملح\\b|الملح",
+  "satfat": "насите|насыщ|насич|saturat|satures|gesattigt|\\bsaturi\\b|\\bsaturadas?\\b|\\bsaturados?\\b|verzadigd|mattat|mattede|mettet|nasycon|nasycen|tyydyt|telitett|مشبع",
+  "sodium": "\\bsodium\\b|\\bnatrium\\b|\\bsodio\\b|صوديوم",
+  "sugar": "захар|сахар|цукр|\\bsugars?\\b|\\bsucres?\\b|\\bzucker\\b|zuccheri|azucares|\\bsuikers?\\b|acucares|socker|sukker|cukry|cukrow|sokere|cukrok|zaharuri|سكريات|السكر\\b|\\bسكر\\b"
+ },
+ "limits": {
+  "100g": {
+   "fat": [
+    3,
+    17.5
+   ],
+   "salt": [
+    0.3,
+    1.5
+   ],
+   "satfat": [
+    1.5,
+    5
+   ],
+   "sugar": [
+    5,
+    22.5
+   ]
+  },
+  "100ml": {
+   "fat": [
+    1.5,
+    8.75
+   ],
+   "salt": [
+    0.3,
+    0.75
+   ],
+   "satfat": [
+    0.75,
+    2.5
+   ],
+   "sugar": [
+    2.5,
+    11.25
+   ]
+  }
+ },
+ "number": "(?<less><|less than|\\btraces?\\b)?\\s*(?<value>(?<![\\d.,])\\d{1,4}(?:\\s?[.,]\\s?\\d{1,3})?)\\s*(?<unit>kj|kcal|cal|кдж|ккал|мг|г|mg|mcg|g|gr|gm|ml|%|جم|جرام|غ|غم|غرام|ملجم|مجم|مل|كيلو|سعره?|kg)?(?![a-zа-я])",
+ "other": "\\btrans\\b|mono|poly|added|includes?|ajoutes|polyol|alcohol|omega|starch|amidon|starke|calories from|\\bfrom fat|ingredient|contains|sweetener|مضاف|متحول",
+ "portion": "serving|portion|porzione|porcion|\\bportie\\b|porcja|\\bper\\s+(?:pack|bar|cup|bottle|can)\\b|حصه",
+ "size": "(?<![\\d.,])(\\d{1,3}(?:[.,]\\d{1,2})?)\\s*(grams?|gramm|grammes?|g|gr|gm|ml|جم|جرام|غ|غم|غرام|مل)(?![a-z])",
+ "stop": [
+  "a",
+  "an",
+  "and",
+  "at",
+  "by",
+  "de",
+  "des",
+  "du",
+  "et",
+  "for",
+  "from",
+  "in",
+  "la",
+  "le",
+  "of",
+  "on",
+  "or",
+  "the",
+  "to",
+  "with"
+ ]
+}
