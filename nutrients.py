@@ -80,7 +80,8 @@ ALLERGENS = {
     "milk": r"milk|whey|lactose|butter|cream|cheese|casein\w*|lait|lactosérum|beurre|crème|fromage"
     r"|\w*milch\w*|molke\w*|laktose|sahne|leche|suero de leche|nata|latte|siero di latte|burro"
     r"|حليب|لبن|لاكتوز",
-    "eggs": r"eggs?|egg\w+|œufs?|oeufs?|\w*eigelb|\w*eiweiß|vollei\w*|eier|huevos?|uov[oa]|بيض",
+    "eggs": r"eggs?|egg\w+|œufs?|oeufs?|\w*eigelb|"
+    r"(?!\w*(?:milch|molke|soja|weizen|erbsen|lupinen|pflanzen|reis|hafer|fisch)\w*eiwei)\w*eiwei(?:ß|ss)\w*|vollei\w*|eier|huevos?|uov[oa]|بيض",
     "nuts": r"nuts?|hazelnuts?|almonds?|walnuts?|cashews?|pistachios?|pecans?|macadamias?|noisettes?"
     r"|amandes?|noix(?! de coco)|haselnüsse|haselnuss\w*|mandeln?|walnüsse|avellanas?|almendras?"
     r"|nueces|nocciol[ae]|mandorl[ae]|بندق|لوز|كاجو|فستق|جوز(?! الهند)",
@@ -110,6 +111,8 @@ def named_allergens(text):
     """Allergens that the ingredient text names. A miss never means the food is free of it."""
     if not text:
         return []
+    # A footnote mark counts as part of a word, so "œuf¹" would hide the egg.
+    text = re.sub(r"[¹²³⁰⁴-⁹]", " ", text)
     kept = INNOCENT.sub(lambda m: _keep(m[0]), text)
     return [k for k, pattern in _named.items() if pattern.search(kept)]
 

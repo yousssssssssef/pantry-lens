@@ -1,0 +1,5 @@
+Local.xcconfig
+*.xcodeproj/
+build/
+Resources/catalog.sqlite3
+Resources/catalog.building
