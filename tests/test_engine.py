@@ -8,7 +8,7 @@ from evaluate import metrics
 from retrieval import ROOT
 
 client = TestClient(app.app)
-index = app.index
+index = app.library.active
 code = "3017620422003"
 
 
@@ -133,3 +133,49 @@ def test_metrics():
     s = metrics(["x", "a"], {"a": 2, "b": 1})
     assert s["P5"] == 0.2 and s["R5"] == 0.5 and s["MRR"] == 0.5 and s["Top1"] == 0
     assert metrics(["a", "b"], {"a": 2, "b": 1})["nDCG"] == 1
+
+
+def test_scan_returns_the_product_in_one_trip():
+    raw = (ROOT / "static/samples/barcode.png").read_bytes()
+    reply = client.post("/api/scan", files={"file": ("b.png", raw)}).json()
+    assert reply["product"]["context"] == [code]
+    assert reply["regions"][0]["key"] == "barcode"
+    raw = (ROOT / "static/samples/label.png").read_bytes()
+    reply = client.post("/api/scan?mode=label", files={"file": ("l.png", raw)}).json()
+    assert reply["fields"]["protein"] == 11 and reply["levels"]["sugar"] == "low"
+
+
+def test_suggestions_and_headers():
+    items = client.get("/api/suggest", params={"q": "nutel"}).json()["items"]
+    assert any("Nutella" in i["name"] for i in items)
+    assert client.get("/api/suggest", params={"q": "1"}).json()["items"] == []
+    page = client.get("/")
+    assert "frame-ancestors 'none'" in page.headers["content-security-policy"]
+    assert client.get("/", headers={"host": "evil.example"}).status_code == 400
+    assert client.post(
+        "/api/query", json={"q": "milk"}, headers={"origin": "https://evil.example"}
+    ).status_code == 403
+
+
+def test_photo_proxy_rejects_unknown_codes(monkeypatch):
+    def refuse(*_):
+        raise OSError
+
+    monkeypatch.setattr(app.online, "photo", refuse)
+    assert client.get("/api/photo/3017620422004/front").status_code == 404
+    assert client.get(f"/api/photo/{code}/front").status_code == 404
+    assert client.get(f"/api/photo/{code}/secret").status_code == 422
+
+
+@pytest.mark.parametrize(
+    "question,expected",
+    [
+        ("How much salt?", "Salt:"),
+        ("0.5 kg", "500 g"),
+        ("1 oz", "28.3495 g"),
+        ("contains milk", "appears in the recorded"),
+        ("contains fish", "does not prove absence"),
+    ],
+)
+def test_questions(question, expected):
+    assert expected in ask(question, context=[code])["answer"]

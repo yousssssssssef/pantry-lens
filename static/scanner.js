@@ -4,12 +4,9 @@ const camera = $('scanner'),
   video = $('feed'),
   form = $('entry'),
   field = (k) => form.elements.namedItem(k);
-const macro = {
-  kcal: 'Energy (kcal)',
-  sugar: 'Total sugars (g)',
-  protein: 'Protein (g)',
-  fat: 'Fat (g)',
-};
+const macro = Object.fromEntries(
+  Object.entries(MACRO).map(([k, [title, unit]]) => [k, `${title} (${unit})`]),
+);
 $('nutrients').innerHTML = Object.entries(macro)
   .map(
     ([k, v]) =>
@@ -25,7 +22,6 @@ $('nutrients').innerHTML = Object.entries(macro)
 let stream,
   epoch = 0,
   targetLabel = false,
-  kind = 'barcode',
   facing = 'environment',
   scanData = null,
   original = null,
@@ -41,14 +37,14 @@ function toast(message) {
 }
 function historyRows() {
   try {
-    return JSON.parse(sessionStorage.getItem('lens.history') || '[]');
+    return JSON.parse(localStorage.getItem('lens.history') || '[]');
   } catch {
     return [];
   }
 }
 function setHistory(list) {
   try {
-    sessionStorage.setItem('lens.history', JSON.stringify(list));
+    localStorage.setItem('lens.history', JSON.stringify(list));
   } catch {}
   show(
     'recent',
@@ -63,7 +59,7 @@ function setHistory(list) {
 }
 function remember(p) {
   setHistory(
-    [{ id: p.id, name: p.name }, ...historyRows().filter((x) => x.id !== p.id)].slice(0, 5),
+    [{ id: p.id, name: p.name }, ...historyRows().filter((x) => x.id !== p.id)].slice(0, 8),
   );
 }
 setHistory(historyRows());
@@ -73,39 +69,27 @@ function stopCamera() {
   stream = null;
   video.srcObject = null;
   camera.classList.remove('running');
-  $('activate').hidden = false;
   $('activate').disabled = false;
-  $('capture').hidden = $('flip').hidden = true;
+  $('capture').disabled = $('flip').disabled = true;
+  $('torch').hidden = true;
 }
 function hint(message) {
   $('hint').textContent = message;
 }
-function changeMode(m) {
-  kind = m;
-  camera.classList.toggle('labelMode', m === 'label');
-  $('barcodeMode').setAttribute('aria-pressed', m === 'barcode');
-  $('labelMode').setAttribute('aria-pressed', m === 'label');
-  hint(
-    m === 'barcode'
-      ? 'Center one barcode and hold still for two matching reads.'
-      : 'Fit one full nutrition column in the frame, then capture.',
-  );
-}
+const GUIDE = 'Hold a barcode in the frame. For a label or pack front, take a photo.';
 function openScan(label = false) {
   targetLabel = label;
   stopCamera();
-  changeMode(label ? 'label' : 'barcode');
-  $('barcodeMode').disabled = label;
   $('digits').value = '';
-  $('samples').hidden = label;
-  camera.querySelector('.manual').hidden = label;
-  $('scantitle').textContent = label ? 'Read nutrition label' : 'Scan a product';
+  $('samples').hidden = $('manual').hidden = label;
+  $('scantitle').textContent = label ? 'Photograph the label' : 'Scan a product';
+  hint('');
   camera.showModal();
+  startCamera();
 }
 $('cameraBtn').onclick = $('poster').onclick = () => openScan();
 $('uploadBtn').onclick = () => {
   targetLabel = false;
-  kind = 'barcode';
   $('photo').click();
 };
 $('choose').onclick = () => {
@@ -113,8 +97,6 @@ $('choose').onclick = () => {
   $('photo').click();
 };
 $('attach').onclick = () => openScan(true);
-$('barcodeMode').onclick = () => changeMode('barcode');
-$('labelMode').onclick = () => changeMode('label');
 camera.addEventListener('close', stopCamera);
 document.addEventListener('visibilitychange', () => {
   if (document.hidden && camera.open) {
@@ -148,32 +130,54 @@ async function sendImage(route, file) {
   body.append('file', file);
   return request(route, { method: 'POST', body });
 }
+// Chrome and Android ship a barcode detector. It reads frames without an upload.
+let native;
+async function detector() {
+  if (native === undefined) {
+    native = null;
+    try {
+      const wanted = ['ean_13', 'ean_8', 'upc_a'],
+        have = await BarcodeDetector.getSupportedFormats();
+      const formats = wanted.filter((f) => have.includes(f));
+      if (formats.includes('ean_13')) native = new BarcodeDetector({ formats });
+    } catch {}
+  }
+  return native;
+}
+const checksum = (code) =>
+  /^(\d{8}|\d{12,13})$/.test(code) &&
+  [...code].reverse().reduce((sum, d, i) => sum + d * (i % 2 ? 3 : 1), 0) % 10 === 0;
 async function scanLoop(ticket) {
   let prev = null,
     tries = 0;
+  const eye = await detector();
   while (epoch === ticket && camera.open && stream) {
-    if (kind === 'barcode' && video.readyState >= 2) {
+    if (!targetLabel && video.readyState >= 2) {
       try {
-        const r = await sendImage('decode', await frame(1440));
-        if (ticket !== epoch || !camera.open) return;
-        if (kind === 'barcode') {
-          if (r.barcode && r.barcode === prev) {
-            stopCamera();
-            camera.close();
-            return identify(r.barcode);
-          }
-          prev = r.barcode;
-          tries++;
-          hint(
-            r.multiple
-              ? 'Several barcodes in view. Move closer to one.'
-              : prev
-                ? 'Code detected. Hold steady…'
-                : tries > 12
-                  ? 'No clear code yet. Try more light or enter the digits below.'
-                  : 'Center one barcode and hold still.',
-          );
+        let codes = [];
+        if (eye) {
+          const seen = await eye.detect(video).catch(() => []);
+          codes = [...new Set(seen.map((c) => c.rawValue).filter(checksum))];
         }
+        // The server decoder is slower but reads harder frames.
+        if (!codes.length && (!eye || tries % 4 === 3)) {
+          const r = await sendImage('decode', await frame(1440));
+          codes = r.multiple ? ['', ''] : r.barcode ? [r.barcode] : [];
+        }
+        if (ticket !== epoch || !camera.open) return;
+        const code = codes.length === 1 ? codes[0] : null;
+        if (code && code === prev) return readPhoto(await frame(1800));
+        prev = code;
+        tries++;
+        hint(
+          codes.length > 1
+            ? 'Several barcodes in view. Move closer to one.'
+            : code
+              ? 'Barcode found. Hold still.'
+              : tries > 25
+                ? 'No clear barcode yet. Add light, or take a photo of the label.'
+                : GUIDE,
+        );
       } catch (e) {
         if (ticket === epoch) {
           stopCamera();
@@ -181,8 +185,8 @@ async function scanLoop(ticket) {
         }
         return;
       }
-    } else prev = null;
-    await new Promise((done) => setTimeout(done, 230));
+    }
+    await new Promise((done) => setTimeout(done, eye ? 90 : 200));
   }
 }
 async function startCamera() {
@@ -214,9 +218,10 @@ async function startCamera() {
       }
     };
     camera.classList.add('running');
-    $('activate').hidden = true;
-    $('capture').hidden = $('flip').hidden = false;
-    changeMode(kind);
+    $('capture').disabled = $('flip').disabled = false;
+    $('torch').hidden = !incoming.getVideoTracks()[0].getCapabilities?.().torch;
+    $('torch').setAttribute('aria-pressed', 'false');
+    hint(targetLabel ? 'Fit the whole nutrition table in the frame, then take the photo.' : GUIDE);
     scanLoop(ticket);
   } catch (e) {
     if (ticket !== epoch) return;
@@ -229,6 +234,15 @@ async function startCamera() {
   }
 }
 $('activate').onclick = startCamera;
+$('torch').onclick = async () => {
+  const on = $('torch').getAttribute('aria-pressed') !== 'true';
+  try {
+    await stream.getVideoTracks()[0].applyConstraints({ advanced: [{ torch: on }] });
+    $('torch').setAttribute('aria-pressed', on);
+  } catch {
+    hint('The light is not available on this camera.');
+  }
+};
 $('flip').onclick = () => {
   facing = facing === 'environment' ? 'user' : 'environment';
   startCamera();
@@ -242,25 +256,16 @@ $('capture').onclick = async () => {
     hint(e.message);
   }
 };
-$('checkCode').onclick = () => {
-  const code = $('digits').value.trim();
-  if (!/^[0-9٠-٩ -]+$/.test(code)) {
-    hint('Enter the printed barcode digits.');
+$('manual').onsubmit = (e) => {
+  e.preventDefault();
+  const code = cleanDigits($('digits').value).replace(/[ -]/g, '');
+  if (!/^\d{8,14}$/.test(code)) {
+    hint('Enter the 8 to 14 digits printed under the barcode.');
     return;
   }
-  stopCamera();
   camera.close();
-  identify(code);
+  run(code, { ctx: [] });
 };
-$('digits').onkeydown = (e) => {
-  if (e.key === 'Enter') $('checkCode').click();
-};
-function identify(code) {
-  scanData = null;
-  setLab(false);
-  toast('Barcode read · ' + code);
-  return run(code, { ctx: [] });
-}
 document.querySelectorAll('[data-sample]').forEach(
   (b) =>
     (b.onclick = async () => {
@@ -282,34 +287,138 @@ $('photo').onchange = () => {
   if (f) readPhoto(f);
 };
 function scanHTML(d) {
-  return (
-    '<b>Unverified label reading</b><p>' +
-    esc(d.warnings.join(' ')) +
-    '</p>' +
-    (d.fields.basis ? esc(d.fields.basis) + facts(d.fields) : '') +
-    (d.text
-      ? '<details><summary>Extracted text</summary><pre>' + esc(d.text) + '</pre></details>'
-      : '')
+  const low = Object.entries(d.confidence || {})
+    .filter(([, c]) => c < 0.5)
+    .map(([k]) => MACRO[k][0].toLowerCase());
+  const known = Object.keys(MACRO).filter((k) => d.fields[k] != null);
+  return `<h2>${known.length ? 'Nutrition label' : 'No nutrition values found'}</h2>${
+    known.length
+      ? `<p>Per ${esc(d.fields.basis)}${d.portion ? ', converted from a ' + esc(d.portion) + ' serving' : ''}</p><table><tbody>${known
+          .map((k) => {
+            const level = d.levels?.[k];
+            return `<tr class="${MACRO[k][2] ? 'sub' : ''}"><th scope="row">${MACRO[k][0]}${level ? `<span class="level ${level}">${level}</span>` : ''}</th><td>${amount(d.fields[k], MACRO[k][1])}</td></tr>`;
+          })
+          .join('')}</tbody></table>`
+      : ''
+  }<p class="note">${esc([...(d.checks || []), low.length ? 'Uncertain: ' + low.join(', ') + '.' : '', ...d.warnings].filter(Boolean).join(' '))}</p>${
+    d.text
+      ? `<details><summary>Text read from the photo</summary><pre dir="auto">${esc(d.text)}</pre></details>`
+      : ''
+  }`;
+}
+
+// Reading screen. The photo stays in place while a beam passes over it, then the
+// regions that produced the answer light up before the result opens.
+const reading = $('reading'),
+  calm = matchMedia('(prefers-reduced-motion: reduce)');
+const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+let readTicket = 0,
+  readURL;
+$('readcancel').onclick = () => reading.close();
+reading.addEventListener('close', () => {
+  readTicket++;
+  $('readimg').removeAttribute('src');
+  $('marks').replaceChildren();
+  if (readURL) URL.revokeObjectURL(readURL);
+  readURL = null;
+});
+// Outline the regions that produced the answer.
+function markup(regions) {
+  const pct = (v) => (100 * Math.min(1, Math.max(0, v))).toFixed(2) + '%';
+  return regions
+    .map(
+      ({ key, box: [l, t, r, b] }, i) =>
+        `<i class="${key === 'barcode' ? 'code' : ''}" style="left:${pct(l)};top:${pct(t)};width:${pct(r - l)};height:${pct(b - t)};animation-delay:${i * 45}ms"></i>`,
+    )
+    .join('');
+}
+async function perform(file, work, outcome) {
+  if (reading.open) reading.close();
+  const ticket = ++readTicket,
+    img = $('readimg');
+  readURL = URL.createObjectURL(file);
+  img.hidden = false;
+  reading.className = '';
+  $('readtext').textContent = 'Reading your photo';
+  img.src = readURL;
+  reading.showModal();
+  // Browsers that cannot draw HEIC still get the scan, without the picture.
+  await img.decode().catch(() => (img.hidden = true));
+  if (ticket !== readTicket) return null;
+  reading.classList.add('scanning');
+  // One full pass always shows, even when the answer is ready first.
+  const pass = wait(calm.matches ? 0 : 1150);
+  const settled = await work.then(
+    (value) => ({ value }),
+    (error) => ({ error }),
   );
+  await pass;
+  if (ticket !== readTicket) return null;
+  reading.classList.remove('scanning');
+  if (settled.error) {
+    reading.close();
+    throw settled.error;
+  }
+  const { value } = settled;
+  $('marks').innerHTML = markup(value.regions);
+  reading.classList.add('done');
+  $('readtext').textContent = outcome(value);
+  await wait(calm.matches ? 350 : value.regions.length ? 750 : 450);
+  return ticket === readTicket ? value : null;
+}
+function outcome(d) {
+  const name = d.product?.results[0]?.name;
+  if (name) return name;
+  if (d.barcode) return 'Barcode ' + d.barcode;
+  const n = Object.keys(d.fields).length - 1;
+  if (n > 0) return `${n} nutrition value${n === 1 ? '' : 's'} read`;
+  if (d.matches?.length) return 'Reading the name on the pack';
+  return 'Nothing readable found';
+}
+// Move the photo into the product page where the browser supports it.
+function reveal(update) {
+  const swap = () => {
+    reading.close();
+    update();
+  };
+  if (!document.startViewTransition || calm.matches) return swap();
+  $('readimg').style.viewTransitionName = 'pack';
+  const move = document.startViewTransition(() => {
+    swap();
+    $('readimg').style.viewTransitionName = '';
+    const target = $('stage') || $('shot') || $('scan');
+    if (target && !target.hidden) target.style.viewTransitionName = 'pack';
+  });
+  move.finished.finally(() => {
+    for (const id of ['stage', 'shot', 'scan']) if ($(id)) $(id).style.viewTransitionName = '';
+  });
+}
+let shotURL;
+function showShot(file) {
+  if (shotURL) URL.revokeObjectURL(shotURL);
+  const img = $('shot').firstElementChild;
+  img.onerror = () => $('shot').remove();
+  img.src = shotURL = URL.createObjectURL(file);
 }
 async function readPhoto(file) {
-  const attach = targetLabel,
-    mode = kind;
+  const attach = targetLabel;
   stopCamera();
   camera.close();
   if (attach) {
     busy = true;
     $('save').disabled = $('attach').disabled = true;
-    show('evidence', 'Reading the label…');
     try {
-      const d = await sendImage('scan', file);
+      const d = await perform(file, sendImage('scan?mode=label', file), outcome);
+      if (!d) return;
+      reading.close();
       if (d.barcode && field('barcode').value && key(d.barcode) !== key(field('barcode').value))
         throw Error('The photo shows another barcode. Check the package and try again.');
-      if (d.warnings.some((w) => w.includes('Multiple barcodes')))
-        throw Error('Crop to a single product.');
+      if (d.multiple) throw Error('Crop to a single product.');
       releasePreview();
       d.preview = previewUrl = URL.createObjectURL(file);
       applyScan(d);
+      packs.panel = file;
+      showPacks();
     } catch (e) {
       show('evidence', esc(e.message));
     } finally {
@@ -320,44 +429,74 @@ async function readPhoto(file) {
   }
   const ticket = ++sequence;
   setLab(false);
-  context = [];
-  scanData = null;
-  last = '';
-  previous = null;
-  show('results', '');
-  show('scan', '');
-  $('q').value = '';
-  $('start').hidden = true;
-  document.body.classList.add('compact');
-  statusText('Reading the package…');
   try {
-    let quick = await sendImage('decode', file);
-    if (ticket !== sequence) return;
-    if (quick.multiple) throw Error('Several barcodes found. Crop to one product and try again.');
-    if (quick.barcode && mode !== 'label') {
+    const d = await perform(file, sendImage('scan', file), outcome);
+    if (!d || ticket !== sequence) return;
+    if (d.multiple) {
+      reading.close();
+      throw Error(d.warnings[0]);
+    }
+    reveal(() => {
+      context = [];
+      last = '';
       statusText('');
-      return identify(quick.barcode);
-    }
-    const d = await sendImage('scan', file);
-    if (ticket !== sequence) return;
-    scanData = { ...d, file };
-    statusText('');
-    show(
-      'scan',
-      scanHTML(d) +
-        (!d.barcode
-          ? '<div class="actions"><button class="primary" data-fromscan>Review and add product</button><button data-reset>Cancel</button></div>'
-          : ''),
-    );
-    if (d.barcode) await run(d.barcode, { ctx: [], keepScan: true });
-    else $('scan').scrollIntoView({ block: 'nearest' });
+      show('scan', '');
+      show('results', '');
+      if (d.product) {
+        scanData = { ...d, file };
+        last = d.barcode;
+        return render([d.product], { q: d.barcode });
+      }
+      if (d.matches?.length) {
+        const page = { method: 'photo', results: d.matches, context: [], ms: '' };
+        page.answer = `No barcode in this photo. The pack reads “${d.headline}”. Pick your product, or scan its barcode for an exact match.`;
+        render([page], { q: d.headline });
+        scanData = { ...d, file };
+        return;
+      }
+      scanData = { ...d, file };
+      $('q').value = '';
+      $('start').hidden = true;
+      document.body.classList.add('compact');
+      show(
+        'scan',
+        `<div class="row head"><button data-home>${icon('back')}Home</button></div><div class="read"><figure class="plate" id="shot"><img alt="Your photo"><div>${markup(d.regions)}</div></figure><div>${scanHTML(d)}<div class="actions">${Object.keys(d.fields).length ? '<button class="primary" data-fromscan>Save as a product</button>' : ''}<button data-rescan>${icon('camera')}Take another photo</button></div></div></div>`,
+      );
+      showShot(file);
+      window.scrollTo(0, 0);
+    });
   } catch (e) {
-    if (ticket === sequence) {
-      statusText(e.message);
-      $('start').hidden = false;
-      document.body.classList.remove('compact');
-    }
+    if (ticket === sequence) statusText(e.message);
   }
+}
+
+// Photos of the user's own package, uploaded after the record is saved.
+const PACKS = { front: 'Front of pack', back: 'Ingredients side', panel: 'Nutrition side' };
+let packs = {},
+  packURLs = [];
+function showPacks() {
+  packURLs.forEach((u) => URL.revokeObjectURL(u));
+  packURLs = [];
+  $('packs').innerHTML = Object.entries(PACKS)
+    .map(([k, title]) => {
+      let src = '';
+      if (packs[k]) packURLs.push((src = URL.createObjectURL(packs[k])));
+      else if (original?.photos?.[k]) src = photoURL(original, k);
+      return `<label class="pack">${src ? `<img src="${src}" alt="">` : icon('camera')}<span>${title}</span><input type="file" accept="image/*,.heic,.heif" data-pack="${k}"></label>`;
+    })
+    .join('');
+}
+$('packs').onchange = (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  packs[e.target.dataset.pack] = file;
+  dirty = true;
+  showPacks();
+};
+async function uploadPacks(code) {
+  for (const [kind, file] of Object.entries(packs))
+    await sendImage(`products/${encodeURIComponent(code)}/photo?kind=${kind}`, file);
+  packs = {};
 }
 function cleanDigits(code) {
   return code.replace(/[٠-٩]/g, (c) => String(c.charCodeAt(0) - 1632));
@@ -456,7 +595,8 @@ function openEditor(row = {}, reading = null) {
   $('library').close();
   form.reset();
   original = row.local ? row : null;
-  originType = row.live ? 'online' : row.origin || 'manual';
+  packs = {};
+  originType = row.local ? row.origin : row.barcode && row.name ? 'online' : 'manual';
   dirty = false;
   $('more').open = false;
   $('entryError').textContent = '';
@@ -466,6 +606,7 @@ function openEditor(row = {}, reading = null) {
     'name',
     'brand',
     'category',
+    'quantity',
     'basis',
     'aliases',
     'ingredients',
@@ -473,11 +614,15 @@ function openEditor(row = {}, reading = null) {
     ...Object.keys(macro),
   ])
     field(k).value = Array.isArray(row[k]) ? row[k].join(', ') : (row[k] ?? '');
-  field('barcode').readOnly = !!(original || row.live || row.barcode);
+  field('barcode').readOnly = !!(original || row.barcode);
   $('remove').hidden = !original;
-  $('edtitle').textContent = original ? 'Edit product' : 'Add a product';
+  $('edtitle').textContent = original ? 'Edit product' : row.name ? 'Correct this record' : 'Add a product';
   $('save').textContent = original ? 'Save changes' : 'Save product';
-  if (reading) applyScan({ ...reading, preview: (previewUrl = URL.createObjectURL(reading.file)) });
+  if (reading) {
+    applyScan({ ...reading, preview: (previewUrl = URL.createObjectURL(reading.file)) });
+    if (Object.keys(reading.fields).length) packs.panel = reading.file;
+  }
+  showPacks();
   editor.showModal();
   editor.scrollTop = 0;
   fetchLibrary().catch((e) => ($('entryError').textContent = e.message));
@@ -505,6 +650,7 @@ document.addEventListener('click', (e) => {
   if ('add' in data)
     openEditor({ barcode: data.add }, data.add && scanData?.barcode === data.add ? scanData : null);
   if ('fromscan' in data) openEditor({}, scanData);
+  if ('rescan' in data) openScan();
   if (b.id === 'clearHistory') setHistory([]);
 });
 async function commit(remove = false) {
@@ -533,6 +679,10 @@ async function commit(remove = false) {
       headers: { 'Content-Type': 'application/json' },
       body: remove ? undefined : JSON.stringify(data),
     });
+    if (!remove) {
+      dirty = false;
+      await uploadPacks(item.barcode).catch((e) => toast('Saved, but a photo failed: ' + e.message));
+    }
     editor.close();
     dirty = false;
     scanData = null;
@@ -542,23 +692,11 @@ async function commit(remove = false) {
     setHistory(historyRows().filter((p) => p.id !== data.barcode));
     products.delete(data.barcode);
     if (remove) {
-      sequence++;
-      context = [];
-      last = '';
-      previous = null;
-      setLab(false);
-      show('results', '');
-      show('scan', '');
-      $('start').hidden = false;
-      document.body.classList.remove('compact');
-      $('q').value = '';
-      $('q').placeholder = 'Name or barcode';
+      goHome();
       toast('Product removed');
     } else {
-      last = '';
-      previous = null;
       await run('id:' + item.id, { ctx: [] });
-      toast('Saved and indexed · ' + item.name);
+      toast('Saved ' + item.name);
     }
   } catch (e) {
     $('entryError').textContent = e.message;
@@ -573,3 +711,5 @@ form.onsubmit = (e) => {
   commit();
 };
 $('remove').onclick = () => commit(true);
+
+if (location.hash) followRoute();
