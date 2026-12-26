@@ -1,0 +1,6 @@
+// Put your own team and bundle identifier in Local.xcconfig, which Git ignores:
+//   DEVELOPMENT_TEAM = ABCDE12345
+//   PRODUCT_BUNDLE_IDENTIFIER = com.example.pantrylens
+PRODUCT_BUNDLE_IDENTIFIER = org.example.pantrylens
+CODE_SIGN_STYLE = Automatic
+#include? "Local.xcconfig"
