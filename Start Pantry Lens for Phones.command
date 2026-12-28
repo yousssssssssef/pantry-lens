@@ -1,2 +1,2 @@
 #!/bin/zsh
-exec "${0:A:h}/Start Pantry Lens.command" --phones
+exec "${0:A:h}/Start Nutri.command" --phones

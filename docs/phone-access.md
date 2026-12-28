@@ -1,16 +1,20 @@
-# Phone access
+# Nutri phone access
 
-Phones on the same Wi-Fi can use Pantry Lens on your Mac. The Mac does the work, so it must stay awake with Pantry Lens open.
+Phones on the same Wi-Fi can use Nutri on your Mac. The Mac does the work, so it must stay awake with Nutri open.
 
 ## Turn it on
 
-1. Stop Pantry Lens if it is running.
-2. Open `Start Pantry Lens for Phones.command`. If macOS asks whether Python may accept incoming connections, choose Allow.
+1. Stop Nutri if it is running.
+2. Open `Start Nutri for Phones.command`. If macOS asks whether Python may accept incoming connections, choose Allow.
 3. On the Mac page, choose **Phones**.
 
-## Connect a phone
+## Pair the native iPhone app
 
-These steps are for the browser. The [iPhone app](ios-app.md) needs no certificate: scan the code inside the app instead.
+On the Mac, choose **Connect** next to your name. On the iPhone, open **Settings → Connect to your Mac** in Nutri and scan the code there. The native client uses the certificate fingerprint in the code. You can scan and search its offline catalog while disconnected. Sharing a product requires the Mac.
+
+## Connect a phone browser
+
+Only the browser needs the following certificate installation. The [native app](ios-app.md) has its own pairing flow.
 
 1. **Install the certificate, once per phone.** Under Phones, save the certificate and send it to the phone with AirDrop or a cable.
    - iPhone: Settings, Profile Downloaded, Install. Then General, About, Certificate Trust Settings, and turn it on.
@@ -18,9 +22,15 @@ These steps are for the browser. The [iPhone app](ios-app.md) needs no certifica
 2. Choose **Connect** beside a name. Point the phone's camera at the code and open the link.
 3. Tap **Connect** on the phone.
 
-Your own phone shares the products on the Mac. Each other person has separate products and photos. Products that anyone adds for everyone are shared, see [products added by people](community.md).
+A browser paired as the owner shares the products on the Mac. Each other person has separate products and photos. Products that anyone adds for everyone are shared, see [products added by people](community.md).
 
-If the link does not open, check the Wi-Fi first. Guest networks often block devices from reaching each other. Some Android phones cannot find a Mac by name, so the dialog also offers a numeric address. If the Mac joins another network, start Pantry Lens again.
+If the link does not open, check the Wi-Fi first. Guest networks often block devices from reaching each other. Some Android phones cannot find a Mac by name, so the dialog also offers a numeric address. If the Mac joins another network, start Nutri again.
+
+## Troubleshooting
+
+- The Mac page uses `http://127.0.0.1:8731`. Open it on the Mac. The pairing code gives the phone a separate HTTPS address, normally on port 8743.
+- If you change Wi-Fi, restart the phone launcher and generate a fresh code if needed. Check that the Mac is awake, the devices can reach one another and Nutri has local network access.
+- The keynote launcher starts an isolated Mac-only library. To share with your phone, use the regular phone launcher.
 
 ## What is protected
 

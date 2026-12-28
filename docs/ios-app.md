@@ -1,6 +1,8 @@
-# iPhone app
+# Nutri for iPhone
 
-A native app in `ios/` that scans and searches without the Mac. Adding products for everyone needs the Mac. It reads barcodes and labels on the phone with Apple Vision and carries 511,541 products offline. It needs iOS 17 or later and Xcode with [XcodeGen](https://github.com/yonaskolb/XcodeGen).
+A native app in `ios/` that scans and searches without the Mac. Adding products for everyone needs the Mac. It reads barcodes and labels on the phone with Apple Vision and uses a local product catalog. The December 2026 build contained 511,541 products. It needs iOS 17 or later and Xcode with [XcodeGen](https://github.com/yonaskolb/XcodeGen).
+
+<img src="launch/App%20screens/native.png" alt="Nutri in the iPhone simulator" width="240">
 
 ## Install
 
@@ -29,13 +31,13 @@ With a free Apple Account the app stops opening after 7 days. Press Run again to
 - Search accepts names and barcodes, including Arabic digits.
 - Barcodes missing from the offline catalog are looked up at Open Food Facts.
 - Corrections, products saved only for you, recent products and warning terms stay on the phone.
-- A missing product can be added with photos, for everyone who uses your Pantry Lens.
+- A missing product can be added with photos, for everyone who uses your Nutri server.
 
 Comparison, questions, the experiment page and the owner's view of all data exist only in the Mac app. Products saved only for you are not shared between the two apps. [Products added for everyone](community.md) are.
 
 ## Add a product for everyone
 
-1. Connect once: on the Mac, open `Start Pantry Lens for Phones.command`, choose **Phones**, then **Connect** beside a name. In the app, open Settings, choose **Connect to your Mac** and scan the code. The app needs no certificate, because the code tells it which Mac to trust.
+1. Connect once: on the Mac, open `Start Nutri for Phones.command`, choose **Phones**, then **Connect** beside a name. In the app, open Settings, choose **Connect to your Mac** and scan the code. The code pins the Mac’s certificate. There is no manual certificate installation in the native app. See [phone troubleshooting](phone-access.md#troubleshooting).
 2. Scan the barcode. If it is missing, choose **Add this product**.
 3. Choose the country where you bought it, then photograph the front and the nutrition facts. A photo of the ingredients is optional.
 4. Choose **Read the photos**. The Mac reads them in about 15 seconds.
@@ -53,4 +55,4 @@ On the 140 development photos the Swift reader finds values with precision 0.82 
 
 ## Privacy
 
-Scanned photos stay on the phone. Photos of a product you add for everyone go to your Mac over an encrypted connection, and everyone who uses your Pantry Lens can see them. Disconnecting removes the shared products from the phone. Open Food Facts receives barcodes that are missing offline and the addresses of the product pictures you view, which contain the barcode.
+Scanned photos stay on the phone. Photos of a product you add for everyone go to your Mac over an encrypted connection, and everyone who uses your Nutri server can see them. Disconnecting removes the shared products from the phone. Open Food Facts receives barcodes that are missing offline and the addresses of the product pictures you view, which contain the barcode.

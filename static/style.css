@@ -1,10 +1,21 @@
-/* Pantry Lens 3. One palette, one radius family, one easing curve. */
+@font-face {
+  font-family: 'Bricolage';
+  src: url(/static/nutri/bricolage-grotesque-latin-wght-normal.woff2) format('woff2');
+  font-weight: 200 800;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'DM Sans';
+  src: url(/static/nutri/dm-sans-latin-wght-normal.woff2) format('woff2');
+  font-weight: 100 1000;
+  font-display: swap;
+}
 :root {
-  --ink: #123d2f;
-  --green: #12563e;
+  --ink: #102f25;
+  --green: #124534;
   --deep: #0a412e;
   --muted: #51645a;
-  --paper: #faf9f5;
+  --paper: #fbfbf5;
   --card: #fff;
   --line: #dcded5;
   --wash: #ecf1e3;
@@ -18,7 +29,7 @@
   accent-color: var(--green);
   caret-color: var(--green);
   font:
-    16px/1.5 -apple-system,
+    16px/1.5 'DM Sans', -apple-system,
     BlinkMacSystemFont,
     'Segoe UI',
     sans-serif;
@@ -54,8 +65,8 @@ body:has(dialog[open]) {
 }
 h1,
 h2 {
-  font-family: Georgia, 'Times New Roman', serif;
-  font-weight: 400;
+  font-family: 'Bricolage', sans-serif;
+  font-weight: 760;
   line-height: 1.08;
   text-wrap: balance;
 }
@@ -64,9 +75,7 @@ h1 {
   letter-spacing: -0.04em;
   line-height: 1;
 }
-.narrow {
-  display: none;
-}
+
 h1 em {
   display: block;
   color: var(--green);
@@ -205,9 +214,8 @@ nav {
   align-items: center;
   gap: 10px;
   margin-right: auto;
-  font-size: 21px;
-  font-weight: 700;
-  letter-spacing: -0.03em;
+  font: 800 32px/1 Bricolage, sans-serif;
+  letter-spacing: -0.04em;
   text-decoration: none;
 }
 .logo svg {
@@ -233,37 +241,46 @@ footer {
 /* Home */
 .hero {
   display: grid;
-  grid-template-columns: 1.15fr 1fr;
+  grid-template-columns: 1.18fr 1fr;
   align-items: center;
   gap: 6%;
 }
-.lead {
-  min-width: 0;
+.lead { min-width: 0; }
+.intro h1 {
+  font-size: clamp(54px, 7.7vw, 98px);
+  line-height: .94;
+  letter-spacing: -.035em;
+}
+.intro em {
+  font-style: normal;
+  color: #24764b;
 }
 .intro p {
-  max-width: 30em;
-  margin: 18px 0 0;
-  font-size: 18px;
+  margin-top: 20px;
+  font-size: 19px;
   color: var(--muted);
-}
-#count {
-  font-variant-numeric: tabular-nums;
 }
 .launch {
   display: flex;
+  flex-wrap: wrap;
   gap: 10px;
-  margin: 26px 0 20px;
+  margin: 28px 0 14px;
 }
 .launch button {
   min-height: 54px;
-  padding-inline: 22px;
-  border-radius: 27px;
+  padding-inline: 19px;
+  border-radius: 30px;
   font-size: 16px;
+  font-weight: 700;
 }
-#uploadBtn {
-  background: var(--card);
+#cameraBtn { background: var(--ink); color: #fff; }
+#cameraBtn svg { color: #c0fb52; width: 24px; height: 24px; }
+#cameraBtn:hover { background: var(--green); }
+#uploadBtn, .add-product {
+  background: white;
   box-shadow: inset 0 0 0 1px var(--line);
 }
+#uploadBtn:hover, .add-product:hover { background: var(--wash); }
 #search {
   position: relative;
 }
@@ -353,15 +370,33 @@ footer {
   position: relative;
   width: 100%;
   padding: 0;
-  aspect-ratio: 1/1.03;
+  aspect-ratio: 1.08;
   overflow: hidden;
-  border-radius: 28px;
-  background: #f4c589;
+  border-radius: 40px;
+  background: #d9f7ac;
+  isolation: isolate;
+}
+#poster::before {
+  content: '';
+  position: absolute;
+  width: 69%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: #edffc9;
+  box-shadow: 0 0 0 30px #e4fbb9;
 }
 #poster img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
+  position: absolute;
+  height: 80%;
+  max-width: 92%;
+  object-fit: contain;
+  animation: greet 5s ease-in-out infinite;
+}
+#poster .wink, #poster:is(:hover, :focus-visible) .hello { visibility: hidden; }
+#poster:is(:hover, :focus-visible) .wink { visibility: visible; }
+@keyframes greet {
+  0%, 70%, 100% { transform: translateY(0) rotate(-3deg); }
+  35%, 84% { transform: translateY(-2%) rotate(2deg); }
 }
 .finder {
   position: absolute;
@@ -400,63 +435,29 @@ footer {
   transform: rotate(270deg);
 }
 #poster .finder {
-  inset: 51% 31% 18% 22%;
-  transform: rotate(6deg);
-  --guide: white;
+  inset: 10% 10%;
+  --guide: #204935;
+  filter: none;
 }
-#poster .finder b {
-  position: absolute;
-  inset: 0 2% auto;
-  height: 100%;
-  opacity: 0;
-  background: linear-gradient(transparent, #d9ff7a59) no-repeat 0 0/100% 34%;
-  border-bottom: 2px solid var(--beam);
-  height: 34%;
+.suggestions {
+  display: flex;
+  gap: 6px 10px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-top: 26px;
 }
-#poster:hover .finder b,
-#poster:focus-visible .finder b {
-  animation: beam 1.5s cubic-bezier(0.45, 0, 0.55, 1) infinite alternate;
-  opacity: 1;
+.suggestions span { color: var(--muted); margin-right: 6px; font-size: 14px; }
+.suggestions button {
+  padding: 6px 15px;
+  font-weight: 600;
+  border: 1px solid var(--line);
+  border-radius: 24px;
 }
-.shelf {
-  margin: 44px 0 14px;
-}
-.examples {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 12px;
-}
-.examples button {
-  justify-content: flex-start;
-  min-height: 88px;
-  padding: 10px 18px;
-  border-radius: 18px;
-  background: #f3e7d8;
-  text-align: left;
-}
-.examples button:nth-child(2) {
-  background: #e2ebea;
-}
-.examples button:nth-child(3) {
-  background: #f3efcf;
-}
-.examples button:hover {
-  filter: brightness(0.97);
-}
-.art {
-  display: block;
-  width: 58px;
-  height: 64px;
-  background: url(/static/examples.svg) left center/300% no-repeat;
-  flex: none;
-}
-.yogurt {
-  background-position: 50%;
-}
-.peanut {
-  background-position: right;
-}
-
+:is(.compact,.lab) .add-product { display: none; }
+#scantitle { display: flex; gap: 8px; align-items: center; }
+.answer.unknown { text-align: center; padding: 28px 16px; }
+.unknown img { display: block; margin: 0 auto 10px; }
+.unknown .actions { justify-content: center; margin-block: 18px; }
 /* Compact header once there are results */
 .compact .hero,
 .lab .hero {
@@ -1369,6 +1370,7 @@ nav .link {
   font-size: 15px;
   text-decoration: none;
 }
+nav #adminLink svg { display: none; }
 nav .link:hover {
   background: var(--wash);
 }
@@ -1428,63 +1430,44 @@ fieldset {
 }
 
 @media (max-width: 760px) {
-  nav {
-    height: 60px;
-    gap: 0;
+  nav { height: 60px; gap: 0; }
+  .logo { font-size: 24px; gap: 4px; }
+  .logo img { width: 31px; height: 31px; }
+  nav button, nav .link { font-size: 13px; padding: 7px; }
+  .wide, #libraryBtn svg { display: none; }
+  nav #phonesBtn, nav #adminLink, nav #labBtn {
+    display: inline-flex;
+    justify-content: center;
+    align-items: center;
+    min-width: 40px;
+    min-height: 44px;
+    padding-inline: 6px;
   }
-  .logo {
-    font-size: 18px;
-  }
-  nav button {
-    padding: 8px;
-    font-size: 14px;
-  }
-  .wide,
-  nav button svg {
-    display: none;
-  }
-  .narrow {
-    display: inline;
-  }
-  .hero {
-    display: flex;
-    flex-direction: column-reverse;
-    align-items: stretch;
-    gap: 22px;
-  }
-  #poster {
-    aspect-ratio: 2.2;
-    border-radius: 20px;
-  }
-  #poster img {
-    object-position: 50% 84%;
-  }
-  #poster .finder {
-    inset: 24% 31% 7% 22%;
-  }
-  h1 em {
-    display: inline;
-  }
-  .launch button {
-    flex: 1;
-    padding-inline: 10px;
-  }
-  .compact .lead,
-  .lab .lead {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .examples {
-    grid-template-columns: 1fr;
-  }
-  .examples button {
-    min-height: 68px;
-  }
+
+  main { padding-top: 12px; }
+  .hero { display: flex; flex-direction: column-reverse; align-items: stretch; gap: 21px; }
+  #poster { height: clamp(148px, 29svh, 270px); aspect-ratio: auto; border-radius: 28px; }
+  #poster::before { width: auto; height: 80%; }
+  #poster img { height: 91%; }
+  #poster .finder { inset: 12% 8%; }
+  nav #adminLink svg { display: block; }
+  .intro { text-align: center; }
+  .intro h1 { font-size: clamp(32px, 9.8vw, 53px); line-height: 1; }
+  h1 em { display: inline; }
+  .intro p { margin-top: 9px; font-size: 15px; }
+  .launch { margin-top: 20px; }
+  .launch button { flex: 1; padding-inline: 8px; font-size: 15px; min-height: 48px; }
+  body:not(.compact, .lab) #cameraBtn { flex: 1 0 100%; min-height: 60px; font-size: 19px; }
+  .compact .lead, .lab .lead { grid-template-columns: minmax(0, 1fr); }
+  .suggestions { justify-content: center; gap: 6px; }
+  .suggestions span { display: none; }
+  .suggestions button { font-size: 13px; padding: 6px 10px; }
   .product {
     grid-template-columns: minmax(0, 1fr);
     gap: 20px;
   }
   .stage {
-    height: 250px;
+    height: 164px;
   }
   .read {
     grid-template-columns: minmax(0, 1fr);
@@ -1542,4 +1525,18 @@ fieldset {
   #code {
     flex-direction: column;
   }
+}
+
+.sheet .portion {
+  background: #e9f7d5;
+  border-radius: 18px;
+  padding: 12px 16px;
+  font-weight: 650;
+}
+.sheet .portion input { min-width: 48px; }
+.sheet table :is(th,td):last-child { color: var(--ink); font-weight: 750; }
+@media (max-width: 370px) {
+  nav button, nav .link { font-size: 12px; padding-inline: 4px; }
+  nav #phonesBtn, nav #adminLink, nav #labBtn { min-width: 35px; }
+  .sheet .portion { gap: 8px; padding-inline: 10px; }
 }

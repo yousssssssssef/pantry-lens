@@ -4,7 +4,8 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#faf9f3" />
-    <title>Pantry Lens</title>
+    <title>Nutri</title>
+    <link rel="icon" href="/static/nutri/0-0.svg" />
     <link rel="stylesheet" href="/static/style.css" />
     <script defer src="/static/app.js"></script>
   </head>
@@ -58,17 +59,19 @@
     <header>
       <nav>
         <a href="/" class="logo"
-          ><svg><use href="#brand" /></svg>Pantry Lens</a
+          ><img src="/static/nutri/0-0.svg" width="40" height="40" alt="" />Nutri</a
         >
         <button id="libraryBtn">
           <svg><use href="#box" /></svg>My products
         </button>
-        <a href="/admin" class="link" id="adminLink" hidden>All data</a>
-        <button id="phonesBtn" hidden>
-          <svg><use href="#phone" /></svg>Phones
+        <a href="/admin" class="link" id="adminLink" title="All data" aria-label="All data" hidden>
+          <svg viewBox="0 0 24 24"><path d="M4 5h16v14H4zM4 10h16M10 10v9"/></svg><span class="wide">All data</span>
+        </a>
+        <button id="phonesBtn" aria-label="Phones" title="Phones" hidden>
+          <svg><use href="#phone" /></svg><span class="wide">Phones</span>
         </button>
-        <button id="labBtn" aria-pressed="false">
-          <svg><use href="#lab" /></svg><span class="wide">Retrieval lab</span><span class="narrow">Lab</span>
+        <button id="labBtn" aria-label="Retrieval lab" title="Retrieval lab" aria-pressed="false">
+          <svg><use href="#lab" /></svg><span class="wide">Retrieval lab</span>
         </button>
       </nav>
     </header>
@@ -83,10 +86,7 @@
         <div class="lead">
           <div class="intro">
             <h1>What’s in <em>your food?</em></h1>
-            <p>
-              Photograph a barcode, a nutrition label or the front of a pack.
-              <span id="count"></span>
-            </p>
+            <p>Scan the barcode or photograph the label.</p>
           </div>
           <div class="launch">
             <button class="primary" id="cameraBtn">
@@ -94,6 +94,9 @@
             </button>
             <button id="uploadBtn">
               <svg><use href="#up" /></svg>Upload photo
+            </button>
+            <button class="add-product" data-contribute="">
+              <svg><use href="#plus" /></svg>Add product
             </button>
           </div>
           <form id="search" role="search">
@@ -180,9 +183,9 @@
           </form>
         </div>
         <button type="button" id="poster" aria-label="Open scanner">
-          <img src="/static/pantry.webp" alt="" /><span class="finder"
-            ><i></i><i></i><i></i><i></i><b></b
-          ></span>
+          <span class="finder"><i></i><i></i><i></i><i></i></span>
+          <img src="/static/nutri/0-0.svg" alt="" class="hello" />
+          <img src="/static/nutri/0-4.svg" alt="" class="wink" />
         </button>
       </section>
       <div id="labInfo" hidden>
@@ -198,18 +201,11 @@
       <div id="pins" hidden></div>
       <section id="start">
         <div id="recent" hidden></div>
-        <div class="row shelf">
-          <h2>Start with a food</h2>
-          <button data-contribute="">
-            <svg><use href="#plus" /></svg>Add product
-          </button>
-        </div>
-        <div class="examples">
-          <button data-query="Nutella"><span class="art jar"></span>Nutella</button>
-          <button data-query="low sugar yogurt">
-            <span class="art yogurt"></span>Low sugar yogurt
-          </button>
-          <button data-query="peanut butter"><span class="art peanut"></span>Peanut butter</button>
+        <div class="suggestions">
+          <span>Try a search</span>
+          <button data-query="Nutella">Nutella</button>
+          <button data-query="low sugar yogurt">Low sugar yogurt</button>
+          <button data-query="peanut butter">Peanut butter</button>
         </div>
       </section>
       <section id="results"></section>
@@ -219,13 +215,13 @@
       <div class="view">
         <video autoplay muted playsinline id="feed"></video>
         <div id="standby">
-          <svg><use href="#camera" /></svg><b>Camera is off</b
+          <img src="/static/nutri/0-3.svg" width="90" height="90" alt="" /><b>Camera is off</b
           ><small id="standbyNote">Photos are read on this computer.</small
           ><button class="primary" id="activate">Start camera</button>
         </div>
         <span class="finder"><i></i><i></i><i></i><i></i></span>
         <div class="top">
-          <h2 id="scantitle">Scan a product</h2>
+          <h2 id="scantitle"><img src="/static/nutri/0-3.svg" width="38" height="38" alt="" /><span id="scanAction">Scan a product</span></h2>
           <button id="torch" aria-label="Toggle light" aria-pressed="false" hidden>
             <svg><use href="#torch" /></svg>
           </button>
@@ -308,7 +304,7 @@
             ><button type="button" id="skipBack" hidden>Continue without ingredients</button>
           </div>
           <small
-            >The photos and the product become visible to everyone who uses this Pantry Lens. Keep
+            >The photos and the product become visible to everyone who uses this Nutri server. Keep
             people and private papers out of the pictures.</small
           >
         </fieldset>
@@ -401,9 +397,9 @@
         <button data-close aria-label="Close phones"><svg><use href="#close" /></svg></button>
       </div>
       <div id="phonesOff" hidden>
-        <p>Phone access is off, so only this Mac can open Pantry Lens.</p>
+        <p>Phone access is off, so only this Mac can open Nutri.</p>
         <p>
-          To turn it on, stop Pantry Lens and open <b>Start Pantry Lens for Phones.command</b> in the
+          To turn it on, stop Nutri and open <b>Start Nutri for Phones.command</b> in the
           project folder.
         </p>
       </div>
@@ -450,7 +446,7 @@
     <script defer src="/static/contribute.js"></script>
     <footer>
       <span>Check the package for current nutrition and allergen information.</span
-      ><span id="credit">Local food index</span>
+      ><span id="count"></span><span id="credit">Local food index</span>
     </footer>
   </body>
 </html>

@@ -61,7 +61,7 @@ def sample(catalog, size, seed=b"labels-v1", skip=()):
 def fetch(item):
     path = FOLDER / f"{item['code']}.jpg"
     if not path.exists():
-        request = Request(item["url"], headers={"User-Agent": "PantryLens/3.0 (evaluation)"})
+        request = Request(item["url"], headers={"User-Agent": "Nutri/3.0 (evaluation)"})
         try:
             with urlopen(request, timeout=20) as response:
                 path.write_bytes(response.read(12 * 1024 * 1024))

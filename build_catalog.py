@@ -311,7 +311,7 @@ def download(url, path):
         return path
     path.parent.mkdir(parents=True, exist_ok=True)
     partial = path.with_suffix(path.suffix + ".part")
-    request = urllib.request.Request(url, headers={"User-Agent": "PantryLens/3.0"})
+    request = urllib.request.Request(url, headers={"User-Agent": "Nutri/3.0"})
     print("downloading", url, flush=True)
     with urllib.request.urlopen(request, timeout=60) as response, partial.open("wb") as out:
         while block := response.read(1 << 20):

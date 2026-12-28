@@ -1,6 +1,6 @@
 # Products added by people
 
-When a barcode is missing, anyone who uses this Pantry Lens can add the product with photos. It then appears for everyone.
+When a barcode is missing, anyone who uses this Nutri server can add the product with photos. It then appears for everyone.
 
 ## Add a product
 

@@ -43,7 +43,8 @@ extension PantryLensApp {
 }
 
 extension Color {
-    static let ink = Color(red: 0.07, green: 0.24, blue: 0.18)
+    static let sprout = Color(red: 0.85, green: 0.97, blue: 0.67)
+    static let ink = Color(red: 0.063, green: 0.184, blue: 0.145)
     static let leaf = Color(red: 0.07, green: 0.34, blue: 0.24)
     static let muted = Color(red: 0.32, green: 0.39, blue: 0.35)
     static let paper = Color(red: 0.98, green: 0.976, blue: 0.96)
@@ -57,7 +58,7 @@ extension Color {
 
 extension Font {
     static func display(_ size: CGFloat, _ style: Font.TextStyle = .title) -> Font {
-        .custom("Georgia", size: size, relativeTo: style)
+        .system(size: UIFontMetrics(forTextStyle: style == .largeTitle ? .largeTitle : .title2).scaledValue(for: size), weight: .bold, design: .rounded)
     }
 }
 
@@ -65,7 +66,7 @@ struct PrimaryButton: ButtonStyle {
     @Environment(\.isEnabled) private var enabled
     func makeBody(configuration: Configuration) -> some View {
         configuration.label.font(.headline).frame(maxWidth: .infinity, minHeight: 52)
-            .foregroundStyle(.white).background(Color.leaf, in: .rect(cornerRadius: 16))
+            .foregroundStyle(.white).background(Color.ink, in: .capsule)
             .opacity(enabled ? 1 : 0.45).scaleEffect(configuration.isPressed ? 0.98 : 1)
             .animation(.easeOut(duration: 0.15), value: configuration.isPressed)
     }

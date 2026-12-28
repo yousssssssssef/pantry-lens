@@ -193,6 +193,9 @@ with TemporaryDirectory() as folder:
                 page = browser.new_page(viewport={"width": width, "height": height})
                 page.set_default_timeout(9000)
                 page.on("pageerror", lambda e: errors.append(str(e)))
+                if not SHOTS:
+                    # Remote catalog thumbnails can tie up all browser connections during pagination.
+                    page.route("**/api/photo/*/*", lambda route: route.abort())
                 add(page, url)
                 if SHOTS:
                     SHOTS = SHOTS.parent / "wide"

@@ -224,8 +224,8 @@ function detail(p) {
       ${warnings(p)}
       ${p.nutriscore ? `<div class="score" role="img" aria-label="Nutri-Score ${esc(p.nutriscore.toUpperCase())}">${[...'abcde'].map((g) => `<span class="grade ${g}${g === p.nutriscore ? ' on' : ''}">${g.toUpperCase()}</span>`).join('')}<small>Nutri-Score</small></div>` : ''}
       ${p.nova ? `<p class="nova">${NOVA[p.nova]} <small>NOVA ${p.nova}</small></p>` : ''}
-      <div id="table">${table(p, size)}</div>
       <label class="portion">Your portion<input id="portion" type="range" min="5" max="${Math.max(500, size)}" step="5" value="${size}" aria-label="Portion size"><output>${+size} ${p.basis.slice(3)}</output></label>
+      <div id="table">${table(p, size)}</div>
       ${notes.length ? `<p class="alert soft">${icon('warn')}<span>${esc(notes.join('. '))}.</span></p>` : ''}
       <div class="actions">${pinButton(p)}
         ${p.community ? (owner ? `<button data-amend="${esc(p.id)}">${icon('pen')}Edit</button>` : '') : p.local ? `<button data-edit="${esc(p.id)}">${icon('pen')}Edit</button>` : p.barcode ? `<button data-import="${esc(p.id)}">${icon('pen')}${p.live ? 'Review and save' : 'Correct this record'}</button>` : ''}</div>
@@ -447,7 +447,7 @@ function render(pages, { q, direct, keepRoute, note = '' }) {
         ? ''
         : plain && data.method === 'smart'
           ? ''
-          : `<div class="answer">${esc(data.answer)}${missing}</div>`) +
+          : `<div class="answer${missing ? ' unknown' : ''}">${missing ? '<img src="/static/nutri/0-5.svg" width="112" height="112" alt="">' : ''}${esc(data.answer)}${missing}</div>`) +
       (data.method === 'comparison' ? comparison(data.results) : '') +
       `<div class="list">${data.results.map(card).join('')}</div>` +
       (asking ? chips : '');

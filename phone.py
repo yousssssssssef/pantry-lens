@@ -1,4 +1,4 @@
-"""Serve Pantry Lens to this Mac and, over HTTPS, to paired phones on the same network.
+"""Serve Nutri to this Mac and, over HTTPS, to paired phones on the same network.
 
 Both doors share one process, so a product saved on a phone is visible on the Mac at once.
 The Mac door listens on loopback. The phone door listens on one private address and marks
@@ -79,7 +79,7 @@ def certificates(folder, host, address):
             config = folder / "ca.cnf"
             config.write_text(
                 "[req]\nprompt=no\ndistinguished_name=dn\nx509_extensions=v3\n"
-                f"[dn]\nCN=Pantry Lens on {host}\n"
+                f"[dn]\nCN=Nutri on {host}\n"
                 "[v3]\nbasicConstraints=critical,CA:TRUE,pathlen:0\n"
                 "keyUsage=critical,keyCertSign,cRLSign\nsubjectKeyIdentifier=hash\n"
                 f"nameConstraints=critical,{allowed}\n"

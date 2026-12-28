@@ -39,7 +39,7 @@ def photos(row):
         path = FOLDER / f"{row['code']}-{kind}.jpg"
         if not path.exists():
             url = photo_url(row["code"], row[kind]).replace(".400.", ".full.")
-            request = Request(url, headers={"User-Agent": "PantryLens/3.0 (evaluation)"})
+            request = Request(url, headers={"User-Agent": "Nutri/3.0 (evaluation)"})
             with urlopen(request, timeout=20) as response:
                 path.write_bytes(response.read(12 * 1024 * 1024))
         out[kind] = path.read_bytes()

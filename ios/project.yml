@@ -28,9 +28,9 @@ targets:
       CURRENT_PROJECT_VERSION: "1"
       ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
       GENERATE_INFOPLIST_FILE: YES
-      INFOPLIST_KEY_CFBundleDisplayName: Pantry Lens
+      INFOPLIST_KEY_CFBundleDisplayName: Nutri
       INFOPLIST_KEY_NSCameraUsageDescription: The camera reads barcodes and nutrition labels. Photos of products you add for everyone go to your Mac.
-      INFOPLIST_KEY_NSLocalNetworkUsageDescription: Pantry Lens connects to your own Mac to share the products that people add.
+      INFOPLIST_KEY_NSLocalNetworkUsageDescription: Nutri connects to your own Mac to share the products that people add.
       INFOPLIST_KEY_UIUserInterfaceStyle: Light
       INFOPLIST_KEY_UILaunchScreen_Generation: YES
       INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait

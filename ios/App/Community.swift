@@ -19,7 +19,7 @@ final class Community {
         /// The Mac could not be reached, so trying again at home helps.
         var away = false
         let errorDescription: String?
-        static let unreachable = Problem(away: true, errorDescription: "Your Mac cannot be reached. Open “Start Pantry Lens for Phones” on it and join the same Wi-Fi.")
+        static let unreachable = Problem(away: true, errorDescription: "Your Mac cannot be reached. Open “Start Nutri for Phones” on it and join the same Wi-Fi.")
         static let signedOut = Problem(errorDescription: "This phone is no longer connected. Connect it again with a new code from the Mac.")
     }
     private struct Connection: Codable { var base: URL, pin: String, session: String }
@@ -118,7 +118,7 @@ final class Community {
         let c = URLSessionConfiguration.ephemeral
         c.httpShouldSetCookies = false
         c.httpCookieAcceptPolicy = .never
-        c.httpAdditionalHeaders = ["User-Agent": "Pantry Lens for iPhone"]
+        c.httpAdditionalHeaders = ["User-Agent": "Nutri for iPhone"]
         return URLSession(configuration: c, delegate: Pin(pin), delegateQueue: nil)
     }
 

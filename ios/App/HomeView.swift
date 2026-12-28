@@ -49,7 +49,7 @@ struct HomeView: View {
                 let found = await pantry.search(query)
                 if !Task.isCancelled { results = found }
             }
-            .navigationTitle("Pantry Lens")
+            .navigationTitle("Nutri")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
@@ -99,18 +99,36 @@ struct HomeView: View {
 
     @ViewBuilder private var start: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Image("poster").resizable().scaledToFill().frame(height: 190).clipShape(.rect(cornerRadius: 22))
-                .accessibilityHidden(true)
-            (Text("What’s in ") + Text("your food?").italic().foregroundStyle(Color.leaf))
-                .font(.display(38, .largeTitle)).foregroundStyle(Color.ink).accessibilityAddTraits(.isHeader)
-            if let problem = pantry.problem {
-                Label(problem, systemImage: "exclamationmark.triangle").foregroundStyle(Color.bad)
-            } else {
-                Text("Scan a barcode, a nutrition label or the front of a pack. \(pantry.catalog.map { "\($0.count.formatted()) products work offline." } ?? "")")
-                    .foregroundStyle(Color.muted)
+            Button { scanning = true } label: {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 30).fill(Color.sprout)
+                    Circle().fill(Color.white.opacity(0.45)).padding(8)
+                    Image("Sprout").resizable().scaledToFit().padding(10)
+                }
+                .frame(height: 210)
             }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Open scanner")
+            .disabled(pantry.catalog == nil)
+            VStack(spacing: 8) {
+                Text("What’s in your food?")
+                    .font(.display(32, .largeTitle)).foregroundStyle(Color.ink).accessibilityAddTraits(.isHeader)
+                if let problem = pantry.problem {
+                    Label(problem, systemImage: "exclamationmark.triangle").foregroundStyle(Color.bad)
+                } else {
+                    Text("Scan the barcode or photograph the label.").foregroundStyle(Color.muted)
+                }
+            }
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: .infinity)
             Button { scanning = true } label: { Label("Scan a product", systemImage: "barcode.viewfinder") }
                 .buttonStyle(PrimaryButton()).disabled(pantry.catalog == nil)
+            Button { path.append(.contribute(Pack())) } label: { Label("Add product", systemImage: "plus") }
+                .buttonStyle(QuietButton()).disabled(pantry.catalog == nil)
+            if let catalog = pantry.catalog {
+                Text("\(catalog.count.formatted()) products available offline")
+                    .font(.footnote).foregroundStyle(Color.muted).frame(maxWidth: .infinity)
+            }
         }
         .plainRow().padding(.vertical, 8)
         if !pantry.recent.isEmpty {
@@ -126,6 +144,7 @@ struct HomeView: View {
     @ViewBuilder private var found: some View {
         if let notice, let code = notice.code {
             VStack(alignment: .leading, spacing: 12) {
+                Image("Curious").resizable().scaledToFit().frame(height: 100).accessibilityHidden(true)
                 Text(notice.notice.title).font(.headline).foregroundStyle(Color.ink)
                 Text(notice.notice.detail).foregroundStyle(Color.muted)
                 if case .unchecked = notice { Button("Check again") { tries += 1 }.buttonStyle(QuietButton()) }

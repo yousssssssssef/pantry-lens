@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Nutri · A little grocery adventure</title><link rel="stylesheet" href="live.css"></head>
+<body>
+<header><div class="logo">nutr<span>ı<svg viewBox="0 0 32 20"><path d="M14 19Q1 20 0 5Q13 4 14 19M15 19Q15 1 32 0Q31 18 15 19"/></svg></span></div><div class="tools"><button id="sound"></button><button id="pause"></button><button id="reset" title="Start again" aria-label="Start again"></button></div></header>
+<main>
+<section>
+<div id="world">
+<svg class="land" viewBox="0 0 760 600" preserveAspectRatio="none" aria-hidden="true">
+<g class="cloud" fill="#fffef2">
+<path d="M-35 129Q-10 94 34 102C40 34 139 34 147 90Q196 76 209 120Q249 116 253 144H-35"/>
+<path d="M560 200Q574 164 619 174C638 113 708 129 717 158Q768 139 799 200"/>
+<path d="M420 68Q425 48 453 50Q476 6 511 49Q543 42 552 68Z" opacity=".65"/></g>
+<g stroke="#609e96" stroke-width="4" fill="none" stroke-linecap="round"><path d="M112 216q13 -6 21 7q5 -15 18 -14M151 187q10 -3 15 5q4 -10 13 -10"/></g>
+<circle cx="651" cy="85" r="36" fill="#ffda56"/>
+<path d="M0 352Q130 304 302 404T760 339V600H0" fill="#aade89"/>
+<path d="M760 300Q591 286 377 435H760" fill="#91d479"/>
+<path d="M692 369V265M659 274l33 29 22-19" stroke="#518655" stroke-width="11" stroke-linecap="round" fill="none"/>
+<path fill="#57b86a" d="M683 184C640 184 631 219 634 234C583 268 619 322 686 308C768 329 799 248 747 229C751 202 723 175 683 184"/>
+<g fill="#ff8852"><circle cx="651" cy="253" r="10"/><circle cx="708" cy="219" r="9"/><circle cx="718" cy="272" r="12"/></g>
+<path d="M0 367Q149 406 373 394T760 351V600H0" fill="#c1e975"/>
+<path d="M0 458Q310 338 760 471V600H0" fill="#d6f18c"/>
+<path d="M0 321Q39 303 58 349Q99 330 109 391Q151 379 167 426L0 468M760 391Q717 361 702 389Q669 369 642 426H760" fill="#72c968"/>
+<path d="M0 474Q233 386 760 456V600H0" fill="#c4eb74"/>
+<path d="M0 545Q139 487 330 553T760 494V600H0" fill="#abe16f"/>
+<g id="garden"></g>
+</svg>
+<div id="shade"></div><div id="object"></div>
+<button id="buddy" aria-label="Interact with Nutri"></button>
+<div id="fx"></div><div id="bubble" role="status"></div>
+<button id="hint"></button>
+</div>
+<article aria-live="polite"></article>
+</section>
+<nav aria-label="Jump to a scene"></nav>
+<footer>Interactive prototype · Fictional products and labels</footer>
+</main>
+<script src="character.js"></script><script src="app.js"></script><script src="motion.js"></script>
+</body></html>

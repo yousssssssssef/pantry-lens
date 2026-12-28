@@ -12,7 +12,7 @@ from build_catalog import COLUMNS, FIELDS, convert
 from catalog import valid
 from store import Store, photo_url
 
-AGENT = {"User-Agent": "PantryLens/3.0 (local food scanner)"}
+AGENT = {"User-Agent": "Nutri/3.0 (local food scanner)"}
 _lock = Lock()
 _last = 0.0
 WANTED = (

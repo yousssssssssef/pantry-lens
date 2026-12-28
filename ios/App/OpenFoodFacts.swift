@@ -12,7 +12,7 @@ enum OpenFoodFacts {
         let c = URLSessionConfiguration.default
         c.timeoutIntervalForRequest = 8
         c.timeoutIntervalForResource = 12
-        c.httpAdditionalHeaders = ["User-Agent": "PantryLens/3.0 (iOS food scanner)"]
+        c.httpAdditionalHeaders = ["User-Agent": "Nutri/3.0 (iOS food scanner)"]
         return URLSession(configuration: c)
     }()
 

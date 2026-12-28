@@ -5,7 +5,7 @@ const locked = (reason = '') => {
   $('connect').hidden = !joining;
   $('joinText').textContent = joining
     ? 'Your photos and searches go to the Mac over an encrypted connection. The products you save are kept there, separate from other people’s, but the owner of the Mac can open its files.'
-    : 'On the Mac, open Pantry Lens, choose Phones and scan the code with this phone’s camera.';
+    : 'On the Mac, open Nutri, choose Phones and scan the code with this phone’s camera.';
   $('joinError').textContent = reason;
   document.querySelectorAll('dialog[open]').forEach((d) => d.close());
 };

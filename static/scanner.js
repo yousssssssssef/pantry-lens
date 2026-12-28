@@ -82,7 +82,7 @@ function openScan(label = false) {
   stopCamera();
   $('digits').value = '';
   $('samples').hidden = $('manual').hidden = label;
-  $('scantitle').textContent = label ? 'Photograph the label' : 'Scan a product';
+  $('scanAction').textContent = label ? 'Photograph the label' : 'Scan a product';
   hint('');
   camera.showModal();
   startCamera();
@@ -545,7 +545,7 @@ $('export').onclick = () => {
   link.href = URL.createObjectURL(
     new Blob([JSON.stringify(saved, null, 2)], { type: 'application/json' }),
   );
-  link.download = 'pantry-lens-products.json';
+  link.download = 'nutri-products.json';
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 5000);
 };

@@ -71,7 +71,7 @@ async def lifespan(_):
     yield
 
 
-app = FastAPI(title="Pantry Lens", version="3.0", lifespan=lifespan)
+app = FastAPI(title="Nutri", version="3.0", lifespan=lifespan)
 app.add_middleware(GZipMiddleware, minimum_size=1500)
 app.add_middleware(
     TrustedHostMiddleware,
@@ -615,7 +615,7 @@ def export(
             buffer.truncate()
         yield buffer.getvalue()
 
-    name = f"pantry-lens-{country or 'all'}.{'jsonl' if kind == 'json' else 'csv'}"
+    name = f"nutri-{country or 'all'}.{'jsonl' if kind == 'json' else 'csv'}"
     return StreamingResponse(
         lines(), media_type="application/x-ndjson" if kind == "json" else "text/csv; charset=utf-8",
         headers={"Content-Disposition": f'attachment; filename="{name}"'},
@@ -737,5 +737,5 @@ def certificate(phone: Phone):
         raise HTTPException(409, "Phone access is off.")
     return FileResponse(
         phone["certificate"], media_type="application/x-x509-ca-cert",
-        filename="Pantry Lens certificate.crt",
+        filename="Nutri certificate.crt",
     )

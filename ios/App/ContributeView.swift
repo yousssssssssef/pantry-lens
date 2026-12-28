@@ -45,7 +45,7 @@ struct ContributeView: View {
                 HStack(alignment: .top, spacing: 10) { ForEach(Side.allCases) { tile($0) } }
                 if !message.isEmpty { Text(message).fontWeight(.medium).accessibilityAddTraits(.updatesFrequently) }
                 actions
-                Text("The photos and the product become visible to everyone who uses your Pantry Lens. Keep people and private papers out of the pictures.")
+                Text("The photos and the product become visible to everyone who uses your Nutri server. Keep people and private papers out of the pictures.")
                     .font(.footnote).foregroundStyle(Color.muted)
             }
             .padding(20).disabled(work != nil)
@@ -285,7 +285,7 @@ struct ConnectView: View {
     var body: some View {
         Form {
             Section {
-                Text("On your Mac, open “Start Pantry Lens for Phones”, choose Phones, then Connect beside a name. Join the same Wi-Fi with this phone.")
+                Text("On your Mac, open “Start Nutri for Phones”, choose Phones, then Connect beside a name. Join the same Wi-Fi with this phone.")
                 if DataScannerViewController.isSupported {
                     CodeScanner { read($0) }.frame(height: 280).clipShape(.rect(cornerRadius: 16)).listRowInsets(.init()).accessibilityLabel("Camera, point it at the code on your Mac")
                 }
@@ -305,8 +305,8 @@ struct ConnectView: View {
     private func read(_ value: String) {
         guard !busy else { return }
         link = MacLink(value)
-        problem = link != nil ? "" : value.contains("#join=") ? "This code comes from an older version. Update Pantry Lens on the Mac and create a new code."
-            : "This is not a connection code from Pantry Lens."
+        problem = link != nil ? "" : value.contains("#join=") ? "This code comes from an older version. Update Nutri on the Mac and create a new code."
+            : "This is not a connection code from Nutri."
     }
 
     private func join(_ link: MacLink) {
